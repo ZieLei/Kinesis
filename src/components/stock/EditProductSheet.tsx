@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -23,8 +23,17 @@ import { useThemeColors } from "@/hooks/useThemeColors";
 import { useTerminalSettings } from "@/app/context/TerminalSettingsContext";
 import type { Product, ProductFormValues } from "@/types/product";
 import { useDismissOnBack } from "@/hooks/useDismissOnBack";
+import { useVisibleSheetHeight } from "@/hooks/useVisibleSheetHeight";
 
 const StyledChevronLeft = styledIcon(ChevronLeft);
+
+// Web: the sheet opens this far up the screen and can be dragged by its handle
+// to full height. Native sheets keep sizing themselves from their content.
+const SHEET_PARTIAL_FRACTION = 0.6;
+
+// Everything in the sheet except the scrolling form: top padding, header,
+// and the pinned Save/Cancel row with its padding.
+const SHEET_CHROME_HEIGHT = 170;
 
 type EditProductSheetProps = {
   product: Product | null;
@@ -85,12 +94,7 @@ export default function EditProductSheet({
   onSave,
 }: EditProductSheetProps) {
   const { width, height } = useWindowDimensions();
-
-  // The form scrolls between a fixed header and pinned Save/Cancel actions.
-  // Sized from the current window height, so when the keyboard opens (the
-  // web app resizes its viewport for it) the form shrinks and the actions
-  // stay visible above the keyboard instead of being pushed under it.
-  const formMaxHeight = Math.max(140, Math.round(height * 0.85) - 190);
+  const sheetContentRef = useRef<View>(null);
 
   const {
     isDark,
@@ -104,6 +108,26 @@ export default function EditProductSheet({
 
   const isPresented = visible || product !== null;
   const isCreating = visible && product === null;
+
+  // Web: the part of the sheet that is on screen right now (it changes when
+  // the cashier drags the handle between partly open and full).
+  const visibleSheetHeight = useVisibleSheetHeight(
+    sheetContentRef,
+    isPresented,
+    Math.round(height * SHEET_PARTIAL_FRACTION),
+  );
+
+  // The form scrolls between a fixed header and pinned Save/Cancel actions.
+  // Sized from the window (native) or the visible part of the sheet (web), so
+  // when the keyboard opens (the web app resizes its viewport for it) the
+  // form shrinks and the actions stay visible above the keyboard instead of
+  // being pushed under it.
+  const formMaxHeight = Math.max(
+    140,
+    Platform.OS === "web"
+      ? visibleSheetHeight - SHEET_CHROME_HEIGHT
+      : Math.round(height * 0.85) - 190,
+  );
 
   const form = useProductForm(product, isPresented);
 
@@ -161,6 +185,12 @@ export default function EditProductSheet({
         // web sheet otherwise adds 16px per side on top of a window-wide
         // form, which pushed the content right and cut off its right edge.
         contentPadding={0}
+        // Web: drag the handle up to open the sheet fully.
+        snapPoints={
+          Platform.OS === "web"
+            ? [{ fraction: SHEET_PARTIAL_FRACTION }, "full"]
+            : undefined
+        }
       >
         <RNHostView
           matchContents
@@ -170,6 +200,7 @@ export default function EditProductSheet({
           style={Platform.OS === "web" ? { width: "100%" } : undefined}
         >
           <View
+            ref={sheetContentRef}
             // Native sizes the sheet from its content, so it needs the
             // window width; on web the sheet already spans the window.
             style={{ width: Platform.OS === "web" ? "100%" : width }}
