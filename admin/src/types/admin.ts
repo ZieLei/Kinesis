@@ -220,7 +220,7 @@ export type OperationsOverviewResponse = {
 
 export type StockStatus = "in_stock" | "low" | "out";
 
-export type InventorySortField = "name" | "sku" | "category" | "price" | "stock";
+export type InventorySortField = "name" | "sku" | "category" | "price" | "stock" | "id";
 
 export type InventoryItem = {
   id: number;

@@ -170,6 +170,22 @@ export default function Stock() {
     }
   };
 
+  // "Newly added" lists the highest product ids first: products have no
+  // creation date, and ids only ever count up.
+  const newestFirst = sort === "id" && direction === "desc";
+
+  const toggleNewestFirst = () => {
+    setPage(0);
+
+    if (newestFirst) {
+      setSort("name");
+      setDirection("asc");
+    } else {
+      setSort("id");
+      setDirection("desc");
+    }
+  };
+
   const handleSaved = (message: string, tone: "success" | "warning" = "success") => {
     setDialog(null);
     setNotice({ text: message, tone });
@@ -320,6 +336,15 @@ export default function Stock() {
                 ]}
               />
             </div>
+            <button
+              type="button"
+              onClick={toggleNewestFirst}
+              aria-pressed={newestFirst}
+              title="Show the most recently added products first"
+              className={newestFirst ? buttonPrimary : buttonSecondary}
+            >
+              Newly added
+            </button>
             {!archivedView && (
               <div className="sm:w-40">
                 <SelectField

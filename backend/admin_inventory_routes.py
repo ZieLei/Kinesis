@@ -39,7 +39,7 @@ from terminal_routes import require_admin_token
 router = APIRouter(prefix="/api/admin/inventory", tags=["Admin inventory"])
 
 StockStatus = Literal["in_stock", "low", "out"]
-SortField = Literal["name", "sku", "category", "price", "stock"]
+SortField = Literal["name", "sku", "category", "price", "stock", "id"]
 AdjustmentReason = Literal["damaged", "lost", "expired", "count_correction", "other"]
 
 assert set(AdjustmentReason.__args__) == set(STOCK_ADJUSTMENT_REASONS)
@@ -50,6 +50,9 @@ SORT_COLUMNS = {
     "category": func.lower(Product.category),
     "price": Product.price,
     "stock": Product.stock,
+    # Products have no creation date; ids only ever count up, so the highest
+    # id is the most recently added product.
+    "id": Product.id,
 }
 
 
