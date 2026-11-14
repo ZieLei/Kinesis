@@ -43,6 +43,7 @@ export default function ProductDetailsDialog({
       : null;
 
   const details: Array<[string, React.ReactNode]> = [
+    ["Product ID", <span key="id" className="tabular-nums">{product.id}</span>],
     ["SKU", product.sku ?? "No SKU"],
     ["Category", product.category],
     ["Selling price", formatCurrency(product.price)],
