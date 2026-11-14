@@ -60,6 +60,24 @@ Reports land in `ml/reports/<name>/` (gitignored):
 | `reject_curve.csv/.png` | a "no confident match" threshold: share answered, accuracy when answered, share of not-in-inventory items correctly refused |
 | `per_photo.csv` | every tested photo with its rank |
 
+## Adding products from a folder of photos
+
+Drop one folder per product, named after the product, into `ml/data/incoming/` (the images inside can be in any order and any mix). Then:
+
+```sh
+cd ml
+.venv/bin/python -m kinesis_ml.ingest --dry-run --sheets reports/ingest-check   # plan + check pictures, no login
+.venv/bin/python -m kinesis_ml.ingest                                           # for real
+```
+
+For each folder it drops unreadable, tiny and near-duplicate images (logged in `ml/data/ingest-dropped.csv`), finds the product in the inventory by name or creates it, splits the images into `clean` (plain background) and `others`, and files them under `ml/data/pilot/<product id>/`. The name-to-id mapping goes in `ml/data/products.csv`.
+
+- **The product details are fabricated** (a made-up price, stock and a keyword-guessed category), and each product's opening-stock note says so. This is for a test database only. Do not run it against a real inventory.
+- It needs an administrator login, asked on the command line (the password is not shown or stored). Run it yourself.
+- Names that are close to, but not exactly, an existing product are skipped and reported, so duplicates are not created. Rename the folder to the exact existing name to add photos to that product.
+- The `clean`/`others` split is a rule (plain bright border = clean). It matched 90% of your hand-labelled photos but finds only about half of the clean ones, so products where it found none are reported, and one image is still chosen as clean so both groups exist. Look at the `--sheets` pictures if it matters.
+- Folders that were processed move to `ml/data/incoming/_done/`.
+
 ## Reading the results
 
 - Top-3 is the number that matters for the cashier UI, which shows ranked options.
