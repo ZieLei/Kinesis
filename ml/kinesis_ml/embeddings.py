@@ -14,7 +14,9 @@ import pandas as pd
 import timm
 import torch
 from timm.data import create_transform, resolve_data_config
+from PIL import Image
 from torch.utils.data import DataLoader, Dataset
+from torchvision import transforms
 
 from .dataset import ML_ROOT, load_image
 
@@ -39,11 +41,28 @@ class _Photos(Dataset):
         return self.transform(load_image(self.paths[index]))
 
 
-def load_backbone(name: str = DEFAULT_BACKBONE, device: str = "cpu"):
-    """Returns (model, transform). The classifier head is removed."""
+def _pad_to_square(image: Image.Image) -> Image.Image:
+    """Letterboxes onto a neutral grey square so nothing is cut off."""
+    side = max(image.size)
+    canvas = Image.new("RGB", (side, side), (124, 116, 104))
+    canvas.paste(image, ((side - image.width) // 2, (side - image.height) // 2))
+    return canvas
+
+
+def load_backbone(name: str = DEFAULT_BACKBONE, device: str = "cpu", fit: str = "crop"):
+    """Returns (model, transform). The classifier head is removed.
+
+    fit="crop": the model's standard resize + centre crop (edges can be cut).
+    fit="pad":  pad the photo to a square first, so the whole item is kept.
+    """
     model = timm.create_model(name, pretrained=True, num_classes=0).eval().to(device)
     config = resolve_data_config({}, model=model)
     transform = create_transform(**config)
+
+    if fit == "pad":
+        standard = transform
+        transform = transforms.Compose([transforms.Lambda(_pad_to_square), standard])
+
     return model, transform
 
 
@@ -54,8 +73,9 @@ def embed_paths(
     device: str = "cpu",
     batch_size: int = 32,
     workers: int = 4,
+    fit: str = "crop",
 ) -> np.ndarray:
-    model, transform = load_backbone(name, device)
+    model, transform = load_backbone(name, device, fit)
     loader = DataLoader(
         _Photos(paths, transform),
         batch_size=batch_size,
@@ -84,6 +104,7 @@ def cached_embeddings(
     photos: pd.DataFrame,
     name: str = DEFAULT_BACKBONE,
     cache_dir: str | Path = ML_ROOT / "data" / "cache",
+    fit: str = "crop",
     **kwargs,
 ) -> np.ndarray:
     """Embeddings for every row of `photos`, computed once and cached on disk.
@@ -92,7 +113,7 @@ def cached_embeddings(
     """
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
-    cache_file = cache_dir / f"{name.replace('/', '_')}.npz"
+    cache_file = cache_dir / f"{name.replace('/', '_')}{'' if fit == 'crop' else '-' + fit}.npz"
 
     known: dict[str, tuple[str, np.ndarray]] = {}
     if cache_file.exists():
@@ -106,7 +127,7 @@ def cached_embeddings(
 
     if missing:
         print(f"Embedding {len(missing)} photo(s) with {name} ({len(paths) - len(missing)} cached)...")
-        fresh = embed_paths([paths[i] for i in missing], name=name, **kwargs)
+        fresh = embed_paths([paths[i] for i in missing], name=name, fit=fit, **kwargs)
         for i, vector in zip(missing, fresh):
             known[paths[i]] = (stamps[i], vector)
 

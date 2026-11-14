@@ -159,6 +159,8 @@ def main() -> None:
     parser.add_argument("--backbone", default=DEFAULT_BACKBONE)
     parser.add_argument("--method", choices=["max", "prototype"], default="max",
                         help="max: nearest reference photo; prototype: average vector per product")
+    parser.add_argument("--fit", choices=["crop", "pad"], default="crop",
+                        help="crop: model's centre crop; pad: pad to a square so thin items are not cut")
     parser.add_argument("--shots", default="1,3,5,10", help="reference photos per product to try, comma separated")
     parser.add_argument("--repeats", type=int, default=5, help="random draws for each shots value")
     parser.add_argument("--out", default=str(ML_ROOT / "reports" / "latest"))
@@ -175,7 +177,7 @@ def main() -> None:
     if photos.empty or photos["session"].nunique() < 2:
         raise SystemExit("Need photos from at least two sessions to evaluate.")
 
-    embeddings = cached_embeddings(photos, args.backbone, device=args.device, workers=args.workers)
+    embeddings = cached_embeddings(photos, args.backbone, fit=args.fit, device=args.device, workers=args.workers)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(args.seed)
@@ -216,7 +218,7 @@ def main() -> None:
     curve.to_csv(out / "reject_curve.csv", index=False)
     learning.to_csv(out / "learning_curve.csv", index=False)
     (out / "summary.json").write_text(
-        json.dumps({"backbone": args.backbone, "method": args.method, **overall, "photos_not_testable": skipped}, indent=2)
+        json.dumps({"backbone": args.backbone, "fit": args.fit, "method": args.method, **overall, "photos_not_testable": skipped}, indent=2)
     )
 
     numeric = learning[learning["reference_photos_per_product"] != "all"]
@@ -245,7 +247,7 @@ def main() -> None:
     fig.savefig(out / "reject_curve.png", dpi=150)
     plt.close(fig)
 
-    print(f"\nBackbone {args.backbone}, scoring '{args.method}'")
+    print(f"\nBackbone {args.backbone}, fit '{args.fit}', scoring '{args.method}'")
     print(f"Tested {overall['photos_tested']} photos ({skipped} could not be tested: product seen in only one session)")
     print(f"top-1 {overall['top1']:.1%}   top-3 {overall['top3']:.1%}   top-5 {overall['top5']:.1%}   MRR {overall['mrr']:.3f}")
     print("\nAccuracy by reference photos per product:")
