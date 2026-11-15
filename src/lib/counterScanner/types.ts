@@ -70,6 +70,9 @@ export interface CounterDetector {
     context: CounterDetectContext,
   ): Promise<CounterDetection[]>;
 
+  /** Optional: loads the model ahead of the first scan so it starts quickly. */
+  warmUp?(): Promise<void>;
+
   /** Releases workers, models or connections. */
   dispose?(): void;
 }

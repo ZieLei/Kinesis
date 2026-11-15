@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 
@@ -83,9 +83,15 @@ export default function CounterScanner() {
       void fetchInventory(true, controller.signal);
       setFocused(true);
 
+      // Load the model while the camera starts, so the first scan is quick.
+      detectorRef.current ??= createCounterDetector();
+      void detectorRef.current.warmUp?.().catch(() => {});
+
       return () => {
         controller.abort();
         scanAbortRef.current?.abort();
+        detectorRef.current?.dispose?.();
+        detectorRef.current = null;
         setFocused(false);
         setCameraReady(false);
       };
@@ -234,7 +240,9 @@ export default function CounterScanner() {
               {status === "error"
                 ? "The scan failed. Try again."
                 : status === "done"
-                  ? "No matching product was found for that item. Scanning is not active in this version."
+                  ? Platform.OS === "web"
+                    ? "No confident match. Fill the box with the item and scan again."
+                    : "No matching product was found for that item. Scanning is not active in this version."
                   : "No matches yet."}
             </Text>
           )}

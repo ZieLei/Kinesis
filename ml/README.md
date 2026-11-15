@@ -78,6 +78,21 @@ For each folder it drops unreadable, tiny and near-duplicate images (logged in `
 - The `clean`/`others` split is a rule (plain bright border = clean). It matched 90% of your hand-labelled photos but finds only about half of the clean ones, so products where it found none are reported, and one image is still chosen as clean so both groups exist. Look at the `--sheets` pictures if it matters.
 - Folders that were processed move to `ml/data/incoming/_done/`.
 
+## Putting the model in the app
+
+The Counter Scanner runs the model in the browser. Build its files from the photo folder (this also re-embeds every reference photo, about 4 minutes):
+
+```sh
+cd ml
+.venv/bin/python -m kinesis_ml.export --data data/pilot
+```
+
+This writes `public/counter-scanner/model.onnx` (8-bit DINOv2-small, 336 px, padded to a square), `references.bin` and `references.json`. They are gitignored; build them before `expo export`. The ONNX Runtime files and the worker are committed (`node scripts/prepare-counter-scanner-assets.mjs` refreshes the runtime after a version change).
+
+- The folder names under `data/pilot` must be the products' inventory ids; products not in the inventory are ignored at scan time.
+- Re-run the export after adding or changing reference photos.
+- `--min-score` (default 0.4) is the similarity below which the scanner reports no match.
+
 ## Reading the results
 
 - Top-3 is the number that matters for the cashier UI, which shows ranked options.
