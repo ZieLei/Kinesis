@@ -3,7 +3,10 @@
 # Linux system scope (systemd, sudo), Linux user scope (systemd --user) and
 # macOS (launchd, sudo).
 #
-#   kinesisctl start | stop | restart     all Kinesis services together
+#   kinesisctl start [--auto] | stop | restart
+#                                         all Kinesis services together;
+#                                         --auto follows whatever network this
+#                                         computer is on (phone hotspot...)
 #   kinesisctl status                     services + live HTTPS/backend checks
 #   kinesisctl logs [-f] [-n N] [NAME..]  logs (backend caddy postgresql
 #                                         pki-renew awake mdns; default: all)
@@ -24,7 +27,7 @@
 set -euo pipefail
 
 die() { printf 'kinesisctl: %s\n' "$*" >&2; exit 2; }
-usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 WANT_SCOPE=""
 ARGS=()
@@ -156,6 +159,56 @@ launchd_state() {
     if ! out="$(priv launchctl print "system/$1" 2>/dev/null)"; then echo "not loaded"; return; fi
     if grep -q 'state = running' <<<"$out"; then echo running; else echo loaded; fi
 }
+
+# --------------------------------------------------------------------------
+# --auto: advertise kinesis.local on whatever private network this computer
+# is on now (Wi-Fi, hotspot, Ethernet), instead of only the installed subnet.
+# Done with a systemd drop-in for the mDNS responder: without --subnet it
+# accepts any private address and follows interface changes by itself.
+# Plain `kinesisctl start` removes the drop-in (back to the installed subnet).
+# --------------------------------------------------------------------------
+if [[ "$SCOPE" == user ]]; then MDNS_DROPIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/kinesis-mdns.service.d"
+else MDNS_DROPIN_DIR=/etc/systemd/system/kinesis-mdns.service.d; fi
+MDNS_DROPIN="$MDNS_DROPIN_DIR/10-auto-network.conf"
+
+default_route_ip() {
+    # IPv4 address of the interface that carries the default route.
+    if [[ "$OS" == Darwin ]]; then
+        local iface; iface="$(route -n get default 2>/dev/null | awk '/interface:/ { print $2 }')"
+        [[ -n "$iface" ]] && ipconfig getifaddr "$iface" 2>/dev/null || true
+    else
+        ip -4 route get 1.1.1.1 2>/dev/null | sed -nE 's/.* src ([0-9.]+).*/\1/p' | head -1
+    fi
+}
+
+auto_network_on() {
+    [[ "${MDNS:-0}" == 1 ]] || die "--auto needs the mDNS responder (install with --mdns): kinesis.local is how terminals find this computer"
+    [[ "$MANAGER" == systemd ]] || die "--auto is supported on Linux only (macOS advertises its own .local name on every network)"
+    local port tmp
+    port="$(caddy_env KINESIS_HTTPS_PORT)"; port="${port:-443}"
+    tmp="$(mktemp "${TMPDIR:-/tmp}/kinesis-auto.XXXXXX")"
+    cat >"$tmp" <<UNIT
+# Written by: kinesisctl start --auto (remove with: kinesisctl start)
+[Service]
+ExecStart=
+ExecStart=$MDNS_PY $MDNS_TOOL --hostname $CANONICAL_HOST --port $port
+UNIT
+    priv install -d -m 0755 "$MDNS_DROPIN_DIR"
+    priv install -m 0644 "$tmp" "$MDNS_DROPIN"
+    rm -f "$tmp"
+    priv "${SYSTEMCTL[@]}" daemon-reload
+    SUBNET_ARGS=()
+}
+
+auto_network_off() {
+    [[ "$MANAGER" == systemd && -e "$MDNS_DROPIN" ]] || return 0
+    priv rm -f "$MDNS_DROPIN"
+    priv rmdir "$MDNS_DROPIN_DIR" 2>/dev/null || true
+    priv "${SYSTEMCTL[@]}" daemon-reload
+}
+
+# A dropped-in responder accepts any private address: list it the same way.
+if [[ "$MANAGER" == systemd && -e "$MDNS_DROPIN" ]]; then SUBNET_ARGS=(); fi
 
 svc_start() {
     if [[ "$MANAGER" == systemd ]]; then
@@ -434,9 +487,23 @@ os.execve(sys.argv[2], sys.argv[2:], env)
 # --------------------------------------------------------------------------
 case "$COMMAND" in
     start)
+        AUTO=0
+        for arg in "$@"; do
+            case "$arg" in
+                --auto) AUTO=1 ;;
+                *) die "start: unknown option $arg" ;;
+            esac
+        done
+        if [[ $AUTO -eq 1 ]]; then auto_network_on; else auto_network_off; fi
         [[ "$SCOPE" != user || -e "$DATA/pki/server.crt" ]] || die "no certificates in $DATA/pki (install-kinesis.sh --pki-dir)"
         svc_start
         if wait_healthy; then echo "Kinesis is running."; else echo "Kinesis started, but the backend is not healthy yet:" >&2; fi
+        if [[ $AUTO -eq 1 ]]; then
+            cur="$(default_route_ip)"
+            if [[ -n "$cur" ]]; then echo "Auto network: connected through $cur; $CANONICAL_HOST follows it (also after you switch networks)."
+            else echo "Auto network: no network connection yet; $CANONICAL_HOST appears as soon as one is up."; fi
+            [[ -z "$cur" || "$cur" == "$LAN_IP" ]] || echo "Use https://$CANONICAL_HOST:$(caddy_env KINESIS_HTTPS_PORT) on this network (the fixed address $LAN_IP is not valid here)."
+        fi
         live_checks
         [[ $FAILURES -eq 0 ]] || { echo "See: kinesisctl logs" >&2; exit 1; }
         ;;
