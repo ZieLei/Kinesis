@@ -17,6 +17,11 @@
 #   kinesisctl urls                       addresses for devices
 #   kinesisctl create-admin USER [--reset-password]
 #   kinesisctl migrate [--yes]            back up, then alembic upgrade head
+#   kinesisctl redeploy [--from DIR] [--only LIST] [--dry-run] [--no-restart]
+#                                         copy the edited code in the repo
+#                                         into this installation (LIST of
+#                                         backend,deploy,pos,admin) and
+#                                         restart the backend
 #   kinesisctl psql                       SQL shell on the Kinesis database
 #   kinesisctl smoke [--lan-ip IP]        read-only network checks
 #   kinesisctl version
@@ -27,7 +32,7 @@
 set -euo pipefail
 
 die() { printf 'kinesisctl: %s\n' "$*" >&2; exit 2; }
-usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 WANT_SCOPE=""
 ARGS=()
@@ -485,6 +490,168 @@ os.execve(sys.argv[2], sys.argv[2:], env)
 ' "$CONFIG/caddy.env")
 
 # --------------------------------------------------------------------------
+# redeploy: put the code in a source checkout (the repo) into this
+# installation. Builds the web apps first, so a failed build changes nothing;
+# every folder is then swapped in with two renames (like install-kinesis.sh)
+# and the previous copy is kept in $CODE/previous. Configuration, secrets,
+# certificates, uploads, databases and the Python environments are never
+# touched. Linux user scope only.
+redeploy() {
+    local from="" only="backend,deploy,pos,admin" dry=0 no_restart=0
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --from) [[ $# -ge 2 ]] || die "redeploy: --from needs a folder"; from="$2"; shift ;;
+            --only) [[ $# -ge 2 ]] || die "redeploy: --only needs a list"; only="$2"; shift ;;
+            --dry-run) dry=1 ;;
+            --no-restart) no_restart=1 ;;
+            *) die "redeploy: unknown option $1 (see: kinesisctl help)" ;;
+        esac
+        shift
+    done
+
+    [[ "$MANAGER" == systemd && "$SCOPE" == user ]] \
+        || die "redeploy supports the Linux user-scope installation only. Update other installations with deploy/install/<linux|macos>/install-kinesis.sh."
+
+    local part
+    for part in $(tr ',' ' ' <<<"$only"); do
+        case "$part" in backend|deploy|pos|admin) ;; *) die "redeploy: unknown part '$part' (backend, deploy, pos, admin)" ;; esac
+    done
+    want() { [[ ",$only," == *",$1,"* ]]; }
+
+    # Which checkout: --from, $KINESIS_REPO, the one used last time, or the
+    # checkout this script is running from.
+    local remembered="$CONFIG/redeploy-source" own
+    if [[ -z "$from" ]]; then
+        from="${KINESIS_REPO:-}"
+        if [[ -z "$from" && -r "$remembered" ]]; then from="$(head -1 "$remembered")"; fi
+        if [[ -z "$from" ]]; then
+            own="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+            [[ -d "$own/.git" ]] && from="$own"
+        fi
+    fi
+    [[ -n "$from" ]] || die "redeploy: no source checkout known. Run once with: kinesisctl redeploy --from /path/to/Kinesis"
+    from="$(cd "$from" 2>/dev/null && pwd)" || die "redeploy: $from is not a folder"
+    local marker
+    for marker in backend/main.py deploy/kinesisctl deploy/caddy/Caddyfile admin/package.json app.json; do
+        [[ -e "$from/$marker" ]] || die "redeploy: $from does not look like the Kinesis repo (missing $marker)"
+    done
+    [[ "$from" != "$CODE" ]] || die "redeploy: the source cannot be the installation itself"
+
+    local excludes=(__pycache__ '*.pyc' .pytest_cache .ruff_cache .mypy_cache ./tests ./venv ./.venv ./node_modules ./uploads './.env*')
+    local diff_excludes=(-x __pycache__ -x '*.pyc' -x .pytest_cache -x .ruff_cache -x .mypy_cache -x tests -x venv -x .venv -x node_modules -x uploads -x '.env*')
+    local commit dirty=""
+    commit="$(git -C "$from" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    [[ -n "$(git -C "$from" status --porcelain 2>/dev/null)" ]] && dirty="+local"
+
+    echo "Redeploy: $from ($commit$dirty) -> $CODE"
+    local name changed
+    for name in backend deploy; do
+        want "$name" || continue
+        changed="$(diff -rq "${diff_excludes[@]}" "$from/$name" "$CODE/$name" 2>&1 || true)"
+        if [[ -z "$changed" ]]; then echo "  $name: no changes"
+        else
+            echo "  $name: $(wc -l <<<"$changed" | tr -d ' ') difference(s)"
+            sed -E "s#^Files $from/$name/(.*) and .* differ\$#    changed  \1#; s#^Only in $from/$name(/?)(.*): (.*)\$#    new      \2/\3#; s#^Only in $CODE/$name(/?)(.*): (.*)\$#    removed  \2/\3#" <<<"$changed" | sed 's#  /#  #' | head -15
+            [[ $(wc -l <<<"$changed") -le 15 ]] || echo "    ..."
+        fi
+    done
+    want pos && echo "  pos:   rebuilt from the source (npx expo export -p web)"
+    want admin && echo "  admin: rebuilt from the source (npm --prefix admin run build)"
+    if [[ $dry -eq 1 ]]; then echo "Dry run: nothing was changed."; return 0; fi
+
+    local units_changed=0 caddyfile_changed=0 deps_changed=0
+    if want deploy; then
+        diff -rq "$from/deploy/services" "$CODE/deploy/services" >/dev/null 2>&1 || units_changed=1
+        cmp -s "$from/deploy/caddy/Caddyfile" "$CODE/deploy/caddy/Caddyfile" || caddyfile_changed=1
+    fi
+    if want backend; then
+        for name in requirements.lock requirements-scanner.txt; do
+            [[ -e "$from/backend/$name" ]] && ! cmp -s "$from/backend/$name" "$CODE/backend/$name" && deps_changed=1
+        done
+    fi
+
+    # --- build everything before touching the installation
+    local work
+    work="$(mktemp -d "$CODE/.redeploy.XXXXXX")"
+    trap "rm -rf '$work'" EXIT
+    local caddyfile="$CODE/deploy/caddy/Caddyfile"
+    want deploy && caddyfile="$from/deploy/caddy/Caddyfile"
+    if want pos || want admin; then
+        command -v npx >/dev/null || die "redeploy: building the web apps needs Node.js (pacman -S nodejs npm)"
+        [[ -d "$from/node_modules" && -d "$from/admin/node_modules" ]] \
+            || die "redeploy: run npm ci and npm --prefix admin ci in $from first"
+    fi
+    if want pos; then
+        echo "Building the POS web app..."
+        (cd "$from" && npx expo export -p web --output-dir "$work/pos" >"$work/pos-build.log" 2>&1) \
+            || { tail -20 "$work/pos-build.log" >&2; die "POS web build failed; nothing was changed."; }
+    fi
+    if want admin; then
+        echo "Building the admin web app..."
+        (cd "$from" && npm --prefix admin run build -- --outDir "$work/admin" --emptyOutDir >"$work/admin-build.log" 2>&1) \
+            || { tail -20 "$work/admin-build.log" >&2; die "Admin web build failed; nothing was changed."; }
+    fi
+    for name in pos admin; do
+        want "$name" || continue
+        [[ -f "$work/$name/index.html" ]] || die "redeploy: the $name build has no index.html; nothing was changed."
+        "$PY" -I "$from/deploy/tools/check_web_build.py" "$work/$name" --caddyfile "$caddyfile" >"$work/check.log" 2>&1 \
+            || { cat "$work/check.log" >&2; die "Web build check failed for $name; nothing was changed."; }
+    done
+
+    # --- swap the new folders in; the old ones go to $CODE/previous
+    local previous="$CODE/previous"
+    rm -rf "$previous"; mkdir -p "$previous"
+    swap_in() {  # SOURCE DESTINATION LABEL [tar --exclude patterns...]
+        local src="$1" dst="$2" label="$3" ex=() pattern; shift 3
+        for pattern in "$@"; do ex+=("--exclude=$pattern"); done
+        rm -rf "$dst.new"; mkdir -p "$dst.new"
+        tar -C "$src" ${ex[@]+"${ex[@]}"} -cf - . | tar -C "$dst.new" -xf -
+        if [[ -e "$dst" ]]; then chmod --reference="$dst" "$dst.new"; mv "$dst" "$previous/$label"; fi
+        mv "$dst.new" "$dst"
+    }
+    if want backend; then swap_in "$from/backend" "$CODE/backend" backend "${excludes[@]}"; echo "Copied backend."; fi
+    if want deploy; then
+        swap_in "$from/deploy" "$CODE/deploy" deploy "${excludes[@]}"
+        chmod 0755 "$CODE/deploy/kinesisctl"
+        echo "Copied deploy."
+    fi
+    if want pos; then swap_in "$work/pos" "$CODE/web/pos" web-pos; echo "Installed the POS web app."; fi
+    if want admin; then swap_in "$work/admin" "$CODE/web/admin" web-admin; echo "Installed the admin web app."; fi
+    chmod -R a+rX "$CODE/web"
+    printf '%s\n' "$from" >"$remembered"
+    if [[ -w "$CONF" ]] && grep -q '^COMMIT=' "$CONF"; then sed -i "s#^COMMIT=.*#COMMIT=$commit$dirty#" "$CONF"; fi
+
+    # --- the backend: new code needs the schema it expects
+    if want backend || want deploy; then
+        [[ $units_changed -eq 0 ]] || caution "service unit files changed; they are not reinstalled (run install-kinesis.sh --apply)"
+        [[ $deps_changed -eq 0 ]] || caution "Python requirements changed; the backend environment was not updated (run install-kinesis.sh --apply)"
+        if [[ $caddyfile_changed -eq 1 ]]; then
+            if priv "${SYSTEMCTL[@]}" reload kinesis-caddy.service; then echo "Caddy reloaded (Caddyfile changed)."
+            else caution "Caddy did not reload; check: kinesisctl logs caddy"; fi
+        fi
+    fi
+    local current head pending=0
+    if want backend; then
+        current="$(cd "$CODE/backend" && as_backend env KINESIS_ENV_FILE="$CONFIG/kinesis.env" "$BACKEND_VENV/bin/alembic" current 2>/dev/null | awk 'NF { print $1 }' | tail -1)" || true
+        head="$(cd "$CODE/backend" && "$BACKEND_VENV/bin/alembic" heads 2>/dev/null | awk 'NF { print $1 }' | tail -1)" || true
+        [[ -n "$head" && "$current" != "$head" ]] && pending=1
+    fi
+    if [[ $no_restart -eq 1 ]]; then
+        echo "Not restarting (--no-restart): the backend keeps running the old code until: kinesisctl restart"
+    elif [[ $pending -eq 1 ]]; then
+        echo "The database is at ${current:-unknown} but this code expects $head."
+        echo "The running backend was left on the old code. Upgrade and restart with: kinesisctl migrate --yes"
+    elif want backend || want deploy; then
+        priv "${SYSTEMCTL[@]}" restart kinesis-backend.service
+        if wait_healthy; then echo "Backend restarted and healthy."; else echo "Backend restarted, but it is not healthy yet: kinesisctl logs backend" >&2; FAILURES=$((FAILURES + 1)); fi
+    else
+        echo "Web apps are served from disk; no restart needed."
+    fi
+    echo "Previous copies: $previous"
+    live_checks
+    [[ $FAILURES -eq 0 ]] || exit 1
+}
+
 case "$COMMAND" in
     start)
         AUTO=0
@@ -733,6 +900,9 @@ case "$COMMAND" in
         if [[ "$MANAGER" == systemd ]]; then priv "${SYSTEMCTL[@]}" start kinesis-backend.service
         else priv launchctl bootstrap system /Library/LaunchDaemons/local.kinesis.backend.plist; fi
         wait_healthy && echo "Migrated to $head; backend running. Backup: $DATA/backups/pre-migrate-$stamp"
+        ;;
+    redeploy)
+        redeploy "$@"
         ;;
     psql)
         case "$SCOPE" in
