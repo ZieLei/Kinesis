@@ -10,6 +10,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import Section, { Badge } from "../components/ui/Section";
 import PageHeader from "../components/ui/PageHeader";
 import Notice from "../components/ui/Notice";
+import ScrollTable from "../components/ui/ScrollTable";
 import StatusDot from "../components/ui/StatusDot";
 import StatList from "../components/ui/StatList";
 import SystemHealthSection from "../components/SystemHealthSection";
@@ -1438,7 +1439,7 @@ export default function Overview() {
             />
           </div>
         ) : (
-          <div className="overflow-x-auto border-y border-ctp-surface0">
+          <ScrollTable label="Recent transactions" shown={transactions.length} total={transactions.length}>
             <table className="w-full min-w-[680px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-ctp-surface0">
@@ -1512,7 +1513,7 @@ export default function Overview() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollTable>
         )}
       </Section>
 

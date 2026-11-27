@@ -3,9 +3,13 @@ import { Play, RefreshCw } from "lucide-react";
 import type { QueryResult } from "../../types/database";
 import Section, { Badge } from "../ui/Section";
 import Notice from "../ui/Notice";
+import ScrollTable from "../ui/ScrollTable";
+import { useLazyRows } from "../../hooks/useLazyRows";
 import EmptyState from "../ui/EmptyState";
 import StatusBadge from "./StatusBadge";
 import { buttonPrimary, tableHead } from "../ui/styles";
+
+const NO_ROWS: QueryResult["rows"] = [];
 
 export default function QuerySection({
   query,
@@ -26,6 +30,8 @@ export default function QuerySection({
   onQueryChange: (value: string) => void;
   onRun: () => void | Promise<void>;
 }) {
+  const lazy = useLazyRows(queryResult?.rows ?? NO_ROWS);
+
   return (
     <Section
       id="db-query"
@@ -101,7 +107,7 @@ export default function QuerySection({
         </div>
 
         {queryResult && queryResult.columns.length > 0 ? (
-          <div className="overflow-x-auto border-y border-ctp-surface0">
+          <ScrollTable label="Query results" resetToken={lazy.version} shown={lazy.shown} total={lazy.total} onMore={lazy.loadMore}>
             <table className="w-full min-w-max text-left">
               <thead>
                 <tr className="border-b border-ctp-surface0">
@@ -114,7 +120,7 @@ export default function QuerySection({
               </thead>
 
               <tbody className="divide-y divide-ctp-surface0">
-                {queryResult.rows.map((row, index) => (
+                {lazy.visible.map((row, index) => (
                   <tr key={index} className="hover:bg-ctp-surface0/30">
                     {queryResult.columns.map((column) => {
                       const value = row[column];
@@ -136,7 +142,7 @@ export default function QuerySection({
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollTable>
         ) : (
           <EmptyState
             title="No results to display"

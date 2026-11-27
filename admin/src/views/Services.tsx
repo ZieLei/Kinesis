@@ -5,14 +5,16 @@ import Badge from "../components/ui/Badge";
 import EmptyState from "../components/ui/EmptyState";
 import Notice from "../components/ui/Notice";
 import PageHeader from "../components/ui/PageHeader";
+import ScrollTable from "../components/ui/ScrollTable";
 import SearchInput from "../components/ui/SearchInput";
 import SelectField from "../components/settings/SelectField";
 import { buttonDanger, buttonPrimary, buttonQuiet, buttonSecondary, buttonSmall, focusRing, tableHead } from "../components/ui/styles";
 import ServiceActionDialog, { type ServiceAction } from "../components/services/ServiceActionDialog";
 import ServiceFormDialog from "../components/services/ServiceFormDialog";
-import { formatCurrency, formatDateTime, formatNumber, getErrorMessage } from "../components/stock/format";
+import { formatCurrency, formatDateTime, formatNumber } from "../components/stock/format";
+import { useAccumulatedList } from "../hooks/useAccumulatedList";
 import { fetchAdminServices } from "../lib/adminApi";
-import type { ManagedService, ServiceListResponse, ServiceSort, ServiceState } from "../types/admin";
+import type { ManagedService, ServiceSort, ServiceState } from "../types/admin";
 
 const PAGE_SIZE = 50;
 
@@ -33,12 +35,6 @@ export default function Services() {
   const [state, setState] = useState<ServiceState>("active");
   const [sort, setSort] = useState<ServiceSort>("name");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
-  const [offset, setOffset] = useState(0);
-
-  const [data, setData] = useState<ServiceListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
 
   const [dialog, setDialog] = useState<Dialog>(null);
   const [notice, setNotice] = useState("");
@@ -47,32 +43,41 @@ export default function Services() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setQuery(search);
-      setOffset(0);
     }, 300);
 
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const fetchPage = useCallback(
+    async (offset: number, signal: AbortSignal) => {
+      const page = await fetchAdminServices({ search: query, state, sort, direction, limit: PAGE_SIZE, offset }, signal);
+      return {
+        items: page.items,
+        total: page.count,
+        meta: { active_count: page.active_count, archived_count: page.archived_count },
+      };
+    },
+    [query, state, sort, direction],
+  );
 
-    setLoading(true);
-    fetchAdminServices({ search: query, state, sort, direction, limit: PAGE_SIZE, offset }, controller.signal)
-      .then((result) => {
-        setData(result);
-        setError("");
-      })
-      .catch((caught: unknown) => {
-        if (!controller.signal.aborted) setError(getErrorMessage(caught));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [query, state, sort, direction, offset, reload]);
-
-  const refresh = useCallback(() => setReload((n) => n + 1), []);
+  const {
+    items,
+    total,
+    meta: counts,
+    loading,
+    refreshing,
+    loadingMore,
+    hasMore,
+    loadMore,
+    resetKey,
+    error,
+    refresh,
+  } = useAccumulatedList({
+    resetKey: JSON.stringify([query, state, sort, direction]),
+    pageSize: PAGE_SIZE,
+    fetchPage,
+    errorMessage: "Services could not be loaded.",
+  });
 
   const toggleSort = (field: ServiceSort) => {
     if (sort === field) {
@@ -81,7 +86,6 @@ export default function Services() {
       setSort(field);
       setDirection(field === "name" ? "asc" : "desc");
     }
-    setOffset(0);
   };
 
   const finish = (message: string) => {
@@ -90,26 +94,22 @@ export default function Services() {
     refresh();
   };
 
-  const items = data?.items ?? [];
-  const total = data?.count ?? 0;
-  const pageEnd = Math.min(offset + PAGE_SIZE, total);
-
   return (
     <div className="w-full min-w-0 space-y-6 pb-8 font-line-seed">
       <PageHeader
         title="Services"
         description="Manage the services offered at the counter. Price changes apply to new sales only; every change is recorded in activity history."
         meta={
-          data && (
+          counts && (
             <>
-              <span>{formatNumber(data.active_count)} active</span>
-              <span>{formatNumber(data.archived_count)} archived</span>
+              <span>{formatNumber(counts.active_count)} active</span>
+              <span>{formatNumber(counts.archived_count)} archived</span>
             </>
           )
         }
         actions={
           <>
-            <button type="button" onClick={refresh} disabled={loading} className={buttonSecondary}>
+            <button type="button" onClick={refresh} disabled={loading || refreshing} className={buttonSecondary}>
               <RefreshCw size={14} aria-hidden="true" className={loading ? "animate-spin" : ""} />
               Refresh
             </button>
@@ -141,7 +141,6 @@ export default function Services() {
             value={state}
             onChange={(value) => {
               setState(value as ServiceState);
-              setOffset(0);
             }}
             options={STATE_OPTIONS}
           />
@@ -161,7 +160,7 @@ export default function Services() {
         />
       )}
 
-      {loading && !data ? (
+      {loading && !counts ? (
         <p className="py-8 text-sm text-ctp-subtext0" role="status">
           Loading services…
         </p>
@@ -185,9 +184,14 @@ export default function Services() {
           }
         />
       ) : (
-        <div
-          className={`relative overflow-x-auto border-y border-ctp-surface0 transition-opacity ${loading ? "opacity-60" : ""}`}
-          aria-busy={loading}
+        <ScrollTable
+          label="Services"
+          resetToken={resetKey}
+          shown={items.length}
+          total={total}
+          onMore={hasMore ? loadMore : undefined}
+          loadingMore={loadingMore}
+          busy={refreshing}
         >
           <table className="w-full min-w-[760px] border-collapse text-left">
             <thead>
@@ -268,23 +272,7 @@ export default function Services() {
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-
-      {total > PAGE_SIZE && (
-        <div className="flex items-center justify-between text-xs text-ctp-subtext0">
-          <span>
-            Showing {offset + 1}–{pageEnd} of {formatNumber(total)}
-          </span>
-          <div className="flex gap-2">
-            <button type="button" className={`${buttonSecondary} ${buttonSmall}`} disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
-              Previous
-            </button>
-            <button type="button" className={`${buttonSecondary} ${buttonSmall}`} disabled={pageEnd >= total || loading} onClick={() => setOffset(offset + PAGE_SIZE)}>
-              Next
-            </button>
-          </div>
-        </div>
+        </ScrollTable>
       )}
 
       {dialog?.kind === "form" && (

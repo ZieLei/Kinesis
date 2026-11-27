@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 
 import EmptyState from "../ui/EmptyState";
 import Notice from "../ui/Notice";
+import ScrollTable from "../ui/ScrollTable";
+import { useLazyRows } from "../../hooks/useLazyRows";
 import { tableHead } from "../ui/styles";
 import { fetchStockHistory } from "../../lib/adminApi";
 import type { StockHistoryEntry } from "../../types/admin";
@@ -14,10 +16,13 @@ import {
 } from "./format";
 
 
+const NO_ENTRIES: StockHistoryEntry[] = [];
+
 /** Recent receipts and adjustments for one product. */
 export default function StockHistoryTable({ productId }: { productId: number }) {
   const [entries, setEntries] = useState<StockHistoryEntry[] | null>(null);
   const [error, setError] = useState("");
+  const lazy = useLazyRows(entries ?? NO_ENTRIES);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,7 +49,7 @@ export default function StockHistoryTable({ productId }: { productId: number }) 
   }
 
   return (
-    <div className="relative overflow-x-auto border-y border-ctp-surface0">
+    <ScrollTable label="Stock history" shown={lazy.shown} total={lazy.total} onMore={lazy.loadMore}>
       <table className="w-full min-w-[520px] border-collapse text-left">
         <thead>
           <tr className="border-b border-ctp-surface0">
@@ -55,7 +60,7 @@ export default function StockHistoryTable({ productId }: { productId: number }) 
           </tr>
         </thead>
         <tbody className="divide-y divide-ctp-surface0">
-          {entries.map((entry) => (
+          {lazy.visible.map((entry) => (
             <tr key={`${entry.type}-${entry.id}`}>
               <td className="py-2 pr-3 text-xs tabular-nums text-ctp-subtext0">
                 {formatDateTime(entry.at)}
@@ -89,6 +94,6 @@ export default function StockHistoryTable({ productId }: { productId: number }) 
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollTable>
   );
 }

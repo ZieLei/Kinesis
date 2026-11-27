@@ -3,8 +3,6 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
   Info,
   PackagePlus,
   Plus,
@@ -13,6 +11,7 @@ import {
 } from "lucide-react";
 
 import Dialog from "../components/ui/Dialog";
+import ScrollTable from "../components/ui/ScrollTable";
 import EmptyState from "../components/ui/EmptyState";
 import Notice from "../components/ui/Notice";
 import PageHeader from "../components/ui/PageHeader";
@@ -111,7 +110,6 @@ export default function Stock() {
   const [status, setStatus] = useState<StockStatus | "">("");
   const [sort, setSort] = useState<InventorySortField>("name");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
-  const [page, setPage] = useState(0);
 
   const [dialog, setDialog] = useState<DialogState>(null);
   const [notice, setNotice] = useState<PageNotice>(null);
@@ -122,46 +120,38 @@ export default function Stock() {
 
   const archivedView = view === "archived";
 
-  const { data, loading, refreshing, error, refresh } = useInventoryManagement({
+  const { data, loading, refreshing, loadingMore, hasMore, loadMore, resetKey, error, refresh } = useInventoryManagement({
     search,
     category: category || undefined,
     status: archivedView ? undefined : status || undefined,
     sort,
     direction,
     limit: PAGE_SIZE,
-    offset: page * PAGE_SIZE,
     archived: archivedView,
   });
 
-  // Any filter, view or sort change starts again from the first page.
+  // Any filter, view or sort change starts the list again from the top.
   const updateSearch = (value: string) => {
     setSearch(value);
-    setPage(0);
   };
 
   const updateCategory = (value: string) => {
     setCategory(value);
-    setPage(0);
   };
 
   const updateStatus = (value: string) => {
     setStatus(value as StockStatus | "");
-    setPage(0);
   };
 
   const updateView = (value: View) => {
     setView(value);
-    setPage(0);
   };
 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtered = Boolean(search.trim() || category || (!archivedView && status));
 
   const toggleSort = (field: InventorySortField) => {
-    setPage(0);
-
     if (sort === field) {
       setDirection((current) => (current === "asc" ? "desc" : "asc"));
     } else {
@@ -175,8 +165,6 @@ export default function Stock() {
   const newestFirst = sort === "id" && direction === "desc";
 
   const toggleNewestFirst = () => {
-    setPage(0);
-
     if (newestFirst) {
       setSort("name");
       setDirection("asc");
@@ -405,11 +393,15 @@ export default function Stock() {
           )
         ) : (
           <>
-            <div
-              className={`relative overflow-x-auto border-y border-ctp-surface0 transition-opacity ${refreshing ? "opacity-60" : ""}`}
-              aria-busy={refreshing}
-            >
-              <table className="w-full min-w-[640px] border-collapse text-left">
+            <ScrollTable
+              label="Products"
+              resetToken={resetKey}
+              shown={items.length}
+              total={total}
+              onMore={hasMore ? loadMore : undefined}
+              loadingMore={loadingMore}
+              busy={refreshing}
+            >              <table className="w-full min-w-[640px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-ctp-surface0">
                     <SortHeader field="name" sort={sort} direction={direction} onSort={toggleSort} className="pl-0">
@@ -529,40 +521,7 @@ export default function Stock() {
                   ))}
                 </tbody>
               </table>
-            </div>
-
-            <nav
-              aria-label="Product pages"
-              className="mt-3 flex items-center justify-between gap-3 text-xs text-ctp-subtext0"
-            >
-              <span className="tabular-nums">
-                Showing {formatNumber(page * PAGE_SIZE + 1)}–
-                {formatNumber(page * PAGE_SIZE + items.length)} of {formatNumber(total)}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setPage((current) => Math.max(0, current - 1))}
-                  disabled={page === 0}
-                  className={`${buttonQuiet} ${buttonSmall}`}
-                >
-                  <ChevronLeft size={13} aria-hidden="true" />
-                  Previous
-                </button>
-                <span className="px-1 tabular-nums">
-                  {page + 1} / {pageCount}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
-                  disabled={page + 1 >= pageCount}
-                  className={`${buttonQuiet} ${buttonSmall}`}
-                >
-                  Next
-                  <ChevronRight size={13} aria-hidden="true" />
-                </button>
-              </div>
-            </nav>
+            </ScrollTable>
           </>
         )}
       </Section>

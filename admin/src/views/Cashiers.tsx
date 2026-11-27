@@ -10,6 +10,8 @@ import {
 import { apiRequest } from "../lib/api";
 import Notice from "../components/ui/Notice";
 import PageHeader from "../components/ui/PageHeader";
+import ScrollTable from "../components/ui/ScrollTable";
+import { useLazyRows } from "../hooks/useLazyRows";
 import Section from "../components/ui/Section";
 import EmptyState from "../components/ui/EmptyState";
 import StatusDot from "../components/ui/StatusDot";
@@ -80,6 +82,7 @@ function getErrorMessage(error: unknown): string {
 
 export default function Cashiers() {
   const [cashiers, setCashiers] = useState<Cashier[]>([]);
+  const lazyCashiers = useLazyRows(cashiers);
   const [loading, setLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -506,7 +509,12 @@ export default function Cashiers() {
             description="Use the form above to create the first cashier account."
           />
         ) : (
-          <div className="w-full overflow-x-auto border-y border-ctp-surface0">
+          <ScrollTable
+            label="Cashier accounts"
+            shown={lazyCashiers.shown}
+            total={lazyCashiers.total}
+            onMore={lazyCashiers.loadMore}
+          >
             <table className="w-full min-w-[44rem] border-collapse text-sm">
               <caption className="sr-only">Cashier accounts</caption>
 
@@ -531,7 +539,7 @@ export default function Cashiers() {
               </thead>
 
               <tbody className="divide-y divide-ctp-surface0">
-                {cashiers.map((cashier) => {
+                {lazyCashiers.visible.map((cashier) => {
                   const isResetOpen = activeResetId === cashier.id;
                   const isBusy = busyId === cashier.id;
                   const canChangeRole =
@@ -689,7 +697,7 @@ export default function Cashiers() {
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollTable>
         )}
       </Section>
     </section>

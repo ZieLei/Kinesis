@@ -4,9 +4,47 @@ import type { TableSchema } from "../../types/database";
 import Section from "../ui/Section";
 import SearchInput from "../ui/SearchInput";
 import EmptyState from "../ui/EmptyState";
+import ScrollTable from "../ui/ScrollTable";
+import { useLazyRows } from "../../hooks/useLazyRows";
 import StatusBadge from "./StatusBadge";
 import UnavailableNotice from "./UnavailableNotice";
 import { tableHead } from "../ui/styles";
+
+function ColumnsTable({ columns }: { columns: TableSchema["column_details"] }) {
+  const lazy = useLazyRows(columns);
+
+  return (
+    <ScrollTable label="Columns" shown={lazy.shown} total={lazy.total} onMore={lazy.loadMore}>
+      <table className="w-full min-w-[560px] text-left">
+        <thead className="bg-ctp-mantle">
+          <tr className="border-b border-ctp-surface0">
+            <th className={tableHead}>Column</th>
+            <th className={tableHead}>PostgreSQL type</th>
+            <th className={tableHead}>Nullable</th>
+            <th className={tableHead}>Key</th>
+          </tr>
+        </thead>
+
+        <tbody className="divide-y divide-ctp-surface0">
+          {lazy.visible.map((column) => (
+            <tr key={column.name}>
+              <td className="px-3 py-2 font-mono text-xs text-ctp-text">{column.name}</td>
+              <td className="px-3 py-2 font-mono text-xs text-ctp-subtext1">{column.type}</td>
+              <td className="px-3 py-2 text-xs text-ctp-subtext1">{column.nullable ? "Yes" : "No"}</td>
+              <td className="px-3 py-2 text-xs">
+                {column.primary_key ? (
+                  <span className="font-medium text-ctp-mauve">Primary key</span>
+                ) : (
+                  <span className="text-ctp-overlay1">—</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollTable>
+  );
+}
 
 export default function SchemaSection({
   search,
@@ -145,43 +183,7 @@ export default function SchemaSection({
 
               <div className="pb-3 pl-5">
                 {table.column_details.length > 0 ? (
-                  <div className="overflow-x-auto rounded-md border border-ctp-surface0">
-                    <table className="w-full min-w-[560px] text-left">
-                      <thead className="bg-ctp-mantle">
-                        <tr className="border-b border-ctp-surface0">
-                          <th className={tableHead}>Column</th>
-                          <th className={tableHead}>PostgreSQL type</th>
-                          <th className={tableHead}>Nullable</th>
-                          <th className={tableHead}>Key</th>
-                        </tr>
-                      </thead>
-
-                      <tbody className="divide-y divide-ctp-surface0">
-                        {table.column_details.map((column) => (
-                          <tr key={column.name}>
-                            <td className="px-3 py-2 font-mono text-xs text-ctp-text">
-                              {column.name}
-                            </td>
-                            <td className="px-3 py-2 font-mono text-xs text-ctp-subtext1">
-                              {column.type}
-                            </td>
-                            <td className="px-3 py-2 text-xs text-ctp-subtext1">
-                              {column.nullable ? "Yes" : "No"}
-                            </td>
-                            <td className="px-3 py-2 text-xs">
-                              {column.primary_key ? (
-                                <span className="font-medium text-ctp-mauve">
-                                  Primary key
-                                </span>
-                              ) : (
-                                <span className="text-ctp-overlay1">—</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <ColumnsTable columns={table.column_details} />
                 ) : (
                   <p className="text-xs text-ctp-subtext0">
                     Column details are unavailable for this table.

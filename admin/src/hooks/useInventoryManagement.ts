@@ -1,65 +1,70 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo } from "react";
 
 import { fetchInventoryProducts } from "../lib/adminApi";
 import type { InventoryListQuery, InventoryListResponse } from "../types/admin";
+import { useAccumulatedList } from "./useAccumulatedList";
 
 
-function getErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
-}
+type InventoryMeta = Pick<InventoryListResponse, "low_stock_threshold" | "categories">;
 
 
 /**
- * Server-side paged inventory listing. Requests are debounced so typing in
- * the search box does not send a request per keystroke; the previous page
- * stays visible while the next one loads.
+ * Server-side inventory listing that grows as the table is scrolled (the
+ * server returns at most 100 products a page). Requests are debounced so
+ * typing in the search box does not send a request per keystroke; the rows
+ * already shown stay visible while a new search loads.
  */
-export function useInventoryManagement(query: InventoryListQuery) {
-  const [data, setData] = useState<InventoryListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+export function useInventoryManagement(query: Omit<InventoryListQuery, "offset">) {
+  const { search, category, status, sort, direction, limit, archived } = query;
+  const pageSize = limit ?? 25;
 
-  const { search, category, status, sort, direction, limit, offset, archived } = query;
+  const fetchPage = useCallback(
+    async (offset: number, signal: AbortSignal) => {
+      const page = await fetchInventoryProducts(
+        { search, category, status, sort, direction, limit: pageSize, offset, archived },
+        signal,
+      );
+      return {
+        items: page.items,
+        total: page.total,
+        meta: { low_stock_threshold: page.low_stock_threshold, categories: page.categories },
+      };
+    },
+    [search, category, status, sort, direction, pageSize, archived],
+  );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let cancelled = false;
+  const list = useAccumulatedList<InventoryListResponse["items"][number], InventoryMeta>({
+    resetKey: JSON.stringify([search, category, status, sort, direction, pageSize, archived]),
+    pageSize,
+    fetchPage,
+    debounceMs: 250,
+    errorMessage: "Inventory could not be loaded.",
+  });
 
-    const timer = window.setTimeout(async () => {
-      setRefreshing(true);
+  const data: InventoryListResponse | null = useMemo(
+    () =>
+      list.meta
+        ? {
+            items: list.items,
+            total: list.total,
+            limit: pageSize,
+            offset: 0,
+            low_stock_threshold: list.meta.low_stock_threshold,
+            categories: list.meta.categories,
+          }
+        : null,
+    [list.items, list.total, list.meta, pageSize],
+  );
 
-      try {
-        const result = await fetchInventoryProducts(
-          { search, category, status, sort, direction, limit, offset, archived },
-          controller.signal,
-        );
-
-        if (!cancelled) {
-          setData(result);
-          setError(null);
-        }
-      } catch (caught) {
-        if (!cancelled && !controller.signal.aborted) {
-          setError(getErrorMessage(caught, "Inventory could not be loaded."));
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
-    }, 250);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [search, category, status, sort, direction, limit, offset, archived, refreshKey]);
-
-  const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
-
-  return { data, loading, refreshing, error, refresh };
+  return {
+    data,
+    loading: list.loading,
+    refreshing: list.refreshing,
+    loadingMore: list.loadingMore,
+    error: list.error,
+    resetKey: list.resetKey,
+    hasMore: list.hasMore,
+    loadMore: list.loadMore,
+    refresh: list.refresh,
+  };
 }
