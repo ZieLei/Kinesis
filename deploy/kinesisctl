@@ -380,6 +380,12 @@ live_checks() {
         done <<<"$urls"
     fi
     if [[ "${MDNS:-0}" == 1 ]]; then
+        # The responder needs a few seconds after a start to join the
+        # network: wait for that before calling it missing.
+        local tries=0
+        while [[ $tries -lt 10 ]] && grep -q "not-member" <<<"$lan"; do
+            sleep 1; tries=$((tries + 1)); lan="$(lan_addresses)"
+        done
         # mDNS is link-local: ask through each interface separately.
         while IFS=$'\t' read -r iface ip member; do
             [[ -n "$ip" ]] || continue

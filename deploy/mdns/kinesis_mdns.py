@@ -211,7 +211,8 @@ def joined_mdns_group() -> set[str] | None:
     target = socket.inet_aton(MDNS_GROUP)[::-1].hex().upper()  # little-endian
     for line in lines[1:]:
         if line and not line[0].isspace():
-            fields = line.split()
+            # "5\tenp0s20f0u3: 2 V3": names of 10+ characters touch the colon.
+            fields = line.replace(":", " ").split()
             device = fields[1] if len(fields) > 1 else ""
         elif line.split() and line.split()[0].upper() == target:
             joined.add(device)
