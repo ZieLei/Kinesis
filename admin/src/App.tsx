@@ -33,6 +33,7 @@ import Console from "./views/Console";
 import Database from "./views/Database";
 import Services from "./views/Services";
 import Settings from "./views/Settings";
+import Reports from "./views/Reports";
 
 import { API_BASE_URL, apiRequest } from "./lib/api";
 
@@ -41,6 +42,7 @@ const tabs = [
   "Overview",
   "Stock",
   "Services",
+  "Reports",
   "Cashiers",
   "Terminals",
   "Console",
@@ -656,6 +658,7 @@ export default function Dashboard() {
           {activeTab === "Overview" && <Overview />}
           {activeTab === "Stock" && <Stock />}
           {activeTab === "Services" && <Services />}
+          {activeTab === "Reports" && <Reports />}
           {activeTab === "Cashiers" && <Cashiers />}
           {activeTab === "Terminals" && <Terminals />}
           {activeTab === "Console" && <Console />}
