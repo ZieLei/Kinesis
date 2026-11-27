@@ -28,7 +28,9 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=tmpfs
-BindReadOnlyPaths=@CODE@/backend @CODE@/venv @PYTHON_HOME_BIND@ @CONFIG@/kinesis.env
+# web/ is bound (not web/pos) so a web deploy that swaps web/pos is seen without a
+# restart; the Machine Learning tab reads the scanner model from web/pos/counter-scanner.
+BindReadOnlyPaths=@CODE@/backend @CODE@/venv @PYTHON_HOME_BIND@ @CONFIG@/kinesis.env @CODE@/web
 # control/ is where the console leaves restart/shutdown requests for
 # kinesis-control.service (the backend cannot run them itself).
 BindPaths=@DATA@/uploads @DATA@/backups @DATA@/control

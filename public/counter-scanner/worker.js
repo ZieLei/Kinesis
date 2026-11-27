@@ -19,6 +19,40 @@ function reply(id, payload) {
   self.postMessage(payload);
 }
 
+/* Reference photos added from the admin console (Machine Learning tab) are
+ * stored on the server with their vectors. Merge them with the built-in ones.
+ * This is best-effort: if the request fails or does not fit, the scanner
+ * simply runs on the built-in references. */
+async function addExtraReferences() {
+  try {
+    var response = await fetch(self.location.origin + "/api/inventory/scanner-references", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!response.ok) return;
+
+    var extra = await response.json();
+    if (!extra || !extra.products || !extra.products.length) return;
+    if (extra.dim !== meta.dim || typeof extra.vectors !== "string") return;
+
+    var binary = atob(extra.vectors);
+    if (binary.length !== extra.products.length * meta.dim * 4) return;
+
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    var added = new Float32Array(bytes.buffer);
+
+    var merged = new Float32Array(references.length + added.length);
+    merged.set(references, 0);
+    merged.set(added, references.length);
+
+    references = merged;
+    meta.products = meta.products.concat(extra.products);
+  } catch (error) {
+    /* keep the built-in references */
+  }
+}
+
 async function init(base) {
   importScripts(base + "/ort/ort.wasm.min.js");
 
@@ -45,6 +79,8 @@ async function init(base) {
   if (references.length !== meta.products.length * meta.dim) {
     throw new Error("Reference vectors do not match their index.");
   }
+
+  await addExtraReferences();
 
   var model = new Uint8Array(await responses[2].arrayBuffer());
   session = await ort.InferenceSession.create(model, {

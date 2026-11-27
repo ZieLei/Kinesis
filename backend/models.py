@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     UniqueConstraint,
@@ -1010,3 +1011,34 @@ class AppSettings(Base):
         onupdate=utc_now,
         server_default=func.now(),
     )
+
+
+class ScannerPhoto(Base):
+    """
+    A reference photo added from the administrator console for the Counter
+    Scanner, with its embedding (float32 bytes) from the scanner model.
+
+    The built-in references ship with the web build (ml/kinesis_ml/export.py);
+    these are added on top and are served to POS terminals by
+    GET /api/inventory/scanner-references. ``model_sha256`` records which
+    model made the embedding, so photos can be re-embedded after the model
+    changes (the image file is kept for that).
+    """
+
+    __tablename__ = "scanner_photos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    embedding: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    model_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+    )
+    created_by: Mapped[str | None] = mapped_column(String(100), nullable=True)

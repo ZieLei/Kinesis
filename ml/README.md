@@ -93,6 +93,16 @@ This writes `public/counter-scanner/model.onnx` (8-bit DINOv2-small, 336 px, pad
 - Re-run the export after adding or changing reference photos.
 - `--min-score` (default 0.4) is the similarity below which the scanner reports no match.
 
+## Adding photos from the admin console
+
+The admin console has a **Machine Learning** tab. It lists the products the scanner knows (and, with the filter, all products), and lets an administrator add or remove reference photos per product without any retraining or rebuild.
+
+- Photos added there are embedded by the backend with the same `model.onnx` and the same preprocessing as `export.py` (`backend/scanner_engine.py`), stored in the `scanner_photos` table (files in `<data dir>/uploads/scanner/`), and served to the scanner worker at `GET /api/inventory/scanner-references`. The scanner merges them with the built-in references each time the scanner screen opens.
+- The built-in photos (the 458 from `export.py`) are only counted there: they are baked into `references.bin`, so they cannot be listed or removed individually.
+- The backend needs `pip install -r backend/requirements-scanner.txt` (numpy, onnxruntime, Pillow) and `KINESIS_SCANNER_DIRECTORY` pointing at the folder with `model.onnx` and `references.json` (the folder the POS serves). Without the libraries the tab still shows status but cannot add photos.
+- If `model.onnx` is replaced (a new export), added photos keep their image files but their old vectors are ignored until you press **Re-embed** in the tab.
+- Re-running `export.py` replaces only the built-in references; added photos are kept.
+
 ## Reading the results
 
 - Top-3 is the number that matters for the cashier UI, which shows ranked options.

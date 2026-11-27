@@ -43,8 +43,19 @@ class _Embedder(torch.nn.Module):
         return torch.nn.functional.normalize(self.backbone(pixels), dim=1)
 
 
-def export_model(path: Path) -> None:
+def load_backbone_weights(backbone: torch.nn.Module, weights: Path | None) -> torch.nn.Module:
+    """Optionally load fine-tuned weights (a state dict of only the tuned layers, see finetune.py)."""
+    if weights is not None:
+        state = torch.load(weights, map_location="cpu")
+        result = backbone.load_state_dict(state, strict=False)
+        if result.unexpected_keys:
+            raise SystemExit(f"{weights} does not fit the model: unexpected keys {result.unexpected_keys[:3]}")
+    return backbone
+
+
+def export_model(path: Path, weights: Path | None = None) -> None:
     backbone = timm.create_model(BACKBONE, pretrained=True, num_classes=0, img_size=SIZE).eval()
+    backbone = load_backbone_weights(backbone, weights).eval()
     dummy = torch.zeros(1, 3, SIZE, SIZE)
     torch.onnx.export(
         _Embedder(backbone).eval(),
@@ -90,17 +101,20 @@ def main() -> None:
     parser.add_argument("--min-score", type=float, default=0.4,
                         help="below this similarity the scanner says it found no match (0.4 answers 97%% of photos)")
     parser.add_argument("--no-quantize", action="store_true", help="ship the full-size float model")
+    parser.add_argument("--weights", type=Path, default=None,
+                        help="fine-tuned weights from kinesis_ml.finetune (default: the original pretrained model)")
     args = parser.parse_args()
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    work = ML_ROOT / "data" / "export"
+    # Fine-tuned exports get their own work folder so they never reuse the original float model.
+    work = ML_ROOT / "data" / "export" if args.weights is None else args.weights.resolve().parent / "export-work"
     work.mkdir(parents=True, exist_ok=True)
 
     full = work / "model-fp32.onnx"
     if not full.exists():
         print("Exporting the model...")
-        export_model(full)
+        export_model(full, args.weights)
 
     model = out / "model.onnx"
     if args.no_quantize:
@@ -120,6 +134,7 @@ def main() -> None:
         json.dumps(
             {
                 "backbone": BACKBONE,
+                **({"finetunedWeights": args.weights.name} if args.weights else {}),
                 "size": SIZE,
                 "dim": int(vectors.shape[1]),
                 "padColour": list(PAD_COLOUR),

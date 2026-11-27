@@ -60,6 +60,10 @@ from inventory_tracking import install_inventory_tracking
 from overview_routes import router as overview_router
 from admin_report_routes import router as admin_report_router
 from server_control_routes import router as server_control_router
+from scanner_routes import (
+    pos_router as scanner_pos_router,
+    router as scanner_router,
+)
 from system_health import router as health_router
 from admin_inventory_routes import (
     require_admin_actor,
@@ -187,6 +191,8 @@ app.include_router(admin_report_router)
 app.include_router(server_control_router)
 app.include_router(health_router)
 app.include_router(admin_inventory_router)
+app.include_router(scanner_router)
+app.include_router(scanner_pos_router)
 
 
 # --------------------------------------------------

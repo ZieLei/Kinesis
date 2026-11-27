@@ -1,0 +1,6 @@
+# Optional: lets the administrator console add Counter Scanner reference
+# photos by embedding them here with the scanner's own model (model.onnx).
+# Without these the Machine Learning tab still works but cannot add photos.
+numpy
+onnxruntime
+pillow

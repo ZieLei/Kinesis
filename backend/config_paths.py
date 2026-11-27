@@ -39,6 +39,10 @@ class PathSettings(BaseSettings):
     data_dir: str | None = None
     image_directory: str | None = None
     gcash_qr_directory: str | None = None
+    # Counter Scanner: folder holding model.onnx and references.json (the
+    # files the POS serves), and where admin-added scanner photos are kept.
+    scanner_directory: str | None = None
+    scanner_photo_directory: str | None = None
     pg_bin_dir: str | None = None
 
     model_config = SettingsConfigDict(
