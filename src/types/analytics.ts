@@ -117,3 +117,57 @@ export type InventoryValuationResponse = {
     }[];
   };
 };
+
+export type ReversalSummary = {
+  count: number;
+  void_count: number;
+  refund_count: number;
+  amount: number;
+  void_amount: number;
+  refund_amount: number;
+  cost: number;
+  profit_lost: number;
+  stock_written_off: number;
+  total_loss: number;
+  restocked_count: number;
+  not_restocked_count: number;
+  uncosted_count: number;
+};
+
+export type ReversalReasonRow = {
+  reason: string;
+  label: string;
+  count: number;
+  amount: number;
+  total_loss: number;
+};
+
+export type ReversalRecord = {
+  transaction_code: string;
+  kind: "void" | "refund";
+  reason: string;
+  note: string | null;
+  amount: number;
+  cost: number | null;
+  profit_lost: number | null;
+  stock_written_off: number;
+  total_loss: number | null;
+  restocked: boolean;
+  requested_by: string | null;
+  authorized_by: string;
+  created_at: string;
+};
+
+export type ReversalReport = {
+  period: ReportPeriod;
+  period_start: string;
+  period_end_exclusive: string;
+  summary: ReversalSummary;
+  previous: { count: number; amount: number; total_loss: number };
+  completed_count: number;
+  completed_revenue: number;
+  by_reason: ReversalReasonRow[];
+  recent: ReversalRecord[];
+  recent_truncated: boolean;
+  definitions: string;
+};

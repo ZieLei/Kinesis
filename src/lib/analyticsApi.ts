@@ -5,6 +5,7 @@ import { reportQueryParams, type ReportQueryInput } from "@/lib/salesApi";
 import type {
   BusinessAnalyticsReport,
   InventoryValuationResponse,
+  ReversalReport,
 } from "@/types/analytics";
 
 export function fetchBusinessAnalytics(
@@ -22,6 +23,16 @@ export function fetchInventoryValuation(
 ): Promise<InventoryValuationResponse> {
   return apiRequest<InventoryValuationResponse>(
     "/api/inventory/valuation",
+    { signal },
+  );
+}
+
+export function fetchReversalReport(
+  query: ReportQueryInput,
+  signal?: AbortSignal,
+): Promise<ReversalReport> {
+  return apiRequest<ReversalReport>(
+    `/api/reports/reversals?${reportQueryParams(query).toString()}`,
     { signal },
   );
 }

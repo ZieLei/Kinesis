@@ -20,6 +20,7 @@ import { styledIcon } from "@/components/StyledIcon";
 import SalesTrendChart from "@/components/SalesTrendChart";
 import TopCategoriesChart from "@/components/TopCategoriesChart";
 import BusinessAnalyticsSection from "@/components/reports/BusinessAnalyticsSection";
+import ReversalsSection from "@/components/reports/ReversalsSection";
 import ProductThumbnail from "@/components/reports/ProductThumbnail";
 import DateRangeSheet from "@/components/reports/DateRangeSheet";
 import ExportReportSheet from "@/components/reports/ExportReportSheet";
@@ -532,6 +533,11 @@ export default function Reports() {
               ) : null}
 
               <BusinessAnalyticsSection
+                query={query}
+                refreshToken={refreshCount}
+              />
+
+              <ReversalsSection
                 query={query}
                 refreshToken={refreshCount}
               />

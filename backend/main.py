@@ -39,6 +39,7 @@ from inventory_routes import (
     save_inventory_receipt,
 )
 from analytics_routes import router as analytics_router
+from reversal_report_routes import router as reversal_report_router
 from terminal_routes import (
     require_admin_or_terminal,
     require_admin_token,
@@ -179,6 +180,7 @@ app.include_router(services_router)
 app.include_router(admin_services_router)
 app.include_router(inventory_router)
 app.include_router(analytics_router)
+app.include_router(reversal_report_router)
 app.include_router(terminal_router)
 app.include_router(terminal_pairing_router)
 app.include_router(console_router)

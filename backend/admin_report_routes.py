@@ -31,6 +31,7 @@ from models import (
     StockAdjustment,
     Terminal,
 )
+from reversal_figures import reversal_figures
 from sales_routes import MAX_CUSTOM_RANGE_DAYS, REPORT_TIMEZONE, utc_midnight
 
 
@@ -452,42 +453,58 @@ def cashier_performance(db: Session, start_utc: datetime, end_utc: datetime) -> 
 def reversals(db: Session, start_utc: datetime, end_utc: datetime) -> dict:
     terminals = _terminal_names(db)
 
-    records = db.scalars(
-        select(SaleReversal)
-        .where(SaleReversal.created_at >= start_utc, SaleReversal.created_at < end_utc)
-        .order_by(SaleReversal.created_at.asc(), SaleReversal.id.asc())
-        .limit(ROW_LIMIT + 1)
-    ).all()
+    figures = reversal_figures(db, start_utc, end_utc, ROW_LIMIT + 1)
 
-    rows = [
-        {
-            "time": _local(record.created_at),
-            "code": record.transaction_code,
-            "kind": record.kind,
-            "amount": _money(record.amount),
-            "reason": REASON_LABELS.get(record.reason_code, record.reason_code),
-            "note": record.note or "",
-            "requested_by": record.requested_by_username or "",
-            "authorized_by": record.authorized_by_username,
-            "restocked": "Yes" if record.restocked else "No",
-            "terminal": terminals.get(record.terminal_id, ""),
-        }
-        for record in records
-    ]
+    def optional(value) -> float | None:
+        return None if value is None else _money(value)
+
+    rows = []
+
+    for entry in figures:
+        record = entry.reversal
+
+        rows.append(
+            {
+                "time": _local(record.created_at),
+                "code": record.transaction_code,
+                "kind": record.kind,
+                "amount": _money(record.amount),
+                "cost": _money(entry.cost) if entry.costed else None,
+                "profit_lost": optional(entry.profit_lost),
+                "written_off": _money(entry.stock_written_off),
+                "total_loss": optional(entry.total_loss),
+                "reason": REASON_LABELS.get(record.reason_code, record.reason_code),
+                "note": record.note or "",
+                "requested_by": record.requested_by_username or "",
+                "authorized_by": record.authorized_by_username,
+                "restocked": "Yes" if record.restocked else "No",
+                "terminal": terminals.get(record.terminal_id, ""),
+            }
+        )
 
     rows, truncated = _truncate(rows)
+
+    def total(key: str) -> float:
+        return round(sum(row[key] or 0 for row in rows), 2)
 
     return {
         "title": "Voids and refunds",
         "description": (
             "Every reversed sale: who asked, who authorized it, why, and "
-            "whether the goods went back into stock."
+            "whether the goods went back into stock. Profit lost is the profit "
+            "the sale would have earned; written off is the cost of goods that "
+            "did not return to stock. Sales made before costs were tracked "
+            "show no cost or profit."
         ),
         "columns": [
             _column("time", "Date and time", "datetime"),
             _column("code", "Transaction"),
             _column("kind", "Type"),
             _column("amount", "Amount", "money"),
+            _column("cost", "Cost", "money"),
+            _column("profit_lost", "Profit lost", "money"),
+            _column("written_off", "Written off", "money"),
+            _column("total_loss", "Total loss", "money"),
             _column("reason", "Reason"),
             _column("note", "Note"),
             _column("requested_by", "Requested by"),
@@ -498,7 +515,11 @@ def reversals(db: Session, start_utc: datetime, end_utc: datetime) -> dict:
         "rows": rows,
         "totals": {
             "time": "Total",
-            "amount": round(sum(row["amount"] for row in rows), 2),
+            "amount": total("amount"),
+            "cost": total("cost"),
+            "profit_lost": total("profit_lost"),
+            "written_off": total("written_off"),
+            "total_loss": total("total_loss"),
         },
         "truncated": truncated,
     }

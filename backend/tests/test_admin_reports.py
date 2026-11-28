@@ -1,6 +1,7 @@
 """Admin back-office reports: figures, ranges and access."""
 
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -112,3 +113,37 @@ def test_reports_need_an_admin_session(client_factory):
         params={"start": date.today().isoformat(), "end": date.today().isoformat()},
     )
     assert response.status_code in (401, 403)
+
+
+def test_reversal_profit_and_loss(pos, admin_client, db_session):
+    client, headers = pos
+    product = add_product(db_session, stock=10)
+    product.average_cost = Decimal("200.00")
+    db_session.commit()
+
+    for code in ("TXN-PL-1", "TXN-PL-2", "TXN-PL-3"):
+        assert sell(client, headers, product.id, code=code, quantity=2).status_code == 200
+
+    assert reverse(client, headers, "TXN-PL-1").status_code == 200
+    assert reverse(
+        client, headers, "TXN-PL-2", kind="refund",
+        reason_code="defective_item", return_to_stock=False,
+    ).status_code == 200
+
+    rows = {r["code"]: r for r in fetch(admin_client, "reversals").json()["rows"]}
+    # 2 x 350 sold at cost 200: profit 300 per sale.
+    assert (rows["TXN-PL-1"]["cost"], rows["TXN-PL-1"]["profit_lost"]) == (400.0, 300.0)
+    assert (rows["TXN-PL-1"]["written_off"], rows["TXN-PL-1"]["total_loss"]) == (0.0, 300.0)
+    assert (rows["TXN-PL-2"]["written_off"], rows["TXN-PL-2"]["total_loss"]) == (400.0, 700.0)
+
+    day = today().isoformat()
+    body = admin_client[0].get(
+        "/api/reports/reversals",
+        params={"period": "custom", "start": day, "end": day},
+    ).json()
+    summary = body["summary"]
+    assert (summary["count"], summary["void_count"], summary["refund_count"]) == (2, 1, 1)
+    assert (summary["profit_lost"], summary["stock_written_off"], summary["total_loss"]) == (600.0, 400.0, 1000.0)
+    assert body["completed_count"] == 1
+    assert [r["label"] for r in body["by_reason"]] == ["Cashier error", "Defective item"]
+    assert len(body["recent"]) == 2

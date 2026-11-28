@@ -40,7 +40,7 @@ export const REPORTS: ReadonlyArray<{ kind: ReportKind; label: string; summary: 
   { kind: "transactions", label: "Transaction journal", summary: "Every sale" },
   { kind: "payments", label: "Payment breakdown", summary: "Cash, GCash and others" },
   { kind: "cashiers", label: "Cashier performance", summary: "Sales per cashier" },
-  { kind: "reversals", label: "Voids and refunds", summary: "Who, why, authorized by" },
+  { kind: "reversals", label: "Voids and refunds", summary: "Profit lost, who, why" },
   { kind: "activity", label: "Activity log", summary: "Logins, edits, events" },
   { kind: "stock-movements", label: "Stock movements", summary: "Received and adjusted" },
 ];
