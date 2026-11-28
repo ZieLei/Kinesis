@@ -9,13 +9,15 @@ checks the request and runs exactly one of
 
     kinesisctl restart
     kinesisctl stop
+    kinesisctl backup-schedule SCHEDULE
 
 then writes <data>/control/result.json, which the console reads.
 
 Nothing from the request is ever passed to a shell or used as a command: the
-only field that selects what runs is "command", and it must be one of the
-two words above. A request is refused when it is a symlink, not owned by the
-expected account, too large, malformed or older than MAX_AGE_SECONDS (so a
+field that selects what runs is "command", and it must be one of the words
+above; for backup-schedule, "schedule" must be one of BACKUP_SCHEDULES and
+is the only other value used. A request is refused when it is a symlink, not
+owned by the expected account, too large, malformed or older than MAX_AGE_SECONDS (so a
 request left behind while this unit was not running cannot fire later).
 
 Environment:
@@ -35,7 +37,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-ALLOWED_COMMANDS = {"restart", "stop"}
+ALLOWED_COMMANDS = {"restart", "stop", "backup-schedule"}
+BACKUP_SCHEDULES = {"every-6-hours", "every-12-hours", "daily", "weekly", "manual"}
 MAX_AGE_SECONDS = 120
 MAX_REQUEST_BYTES = 4096
 # Let the HTTP response that asked for this reach the browser first.
@@ -108,6 +111,17 @@ def main() -> int:
         if command not in ALLOWED_COMMANDS:
             raise ValueError("the request names a command that is not allowed")
 
+        # The argument list is built here from fixed words only.
+        argv = [kinesisctl, command]
+
+        if command == "backup-schedule":
+            schedule = request.get("schedule")
+
+            if schedule not in BACKUP_SCHEDULES:
+                raise ValueError("the request names a backup schedule that is not allowed")
+
+            argv.append(schedule)
+
         requested_at = datetime.fromisoformat(str(request.get("requested_at")))
         age = (datetime.now(timezone.utc) - requested_at).total_seconds()
 
@@ -138,11 +152,12 @@ def main() -> int:
         started_at=started,
     )
 
-    time.sleep(START_DELAY_SECONDS)
+    if command in ("restart", "stop"):
+        time.sleep(START_DELAY_SECONDS)
 
     try:
         completed = subprocess.run(  # noqa: S603 - fixed argv, command checked above
-            [kinesisctl, command],
+            argv,
             capture_output=True,
             text=True,
             timeout=COMMAND_TIMEOUT_SECONDS,
@@ -164,9 +179,9 @@ def main() -> int:
         finished_at=now(),
         exit_code=code,
         message=(
-            "kinesisctl " + command + " finished."
+            " ".join(["kinesisctl", *argv[1:]]) + " finished."
             if code == 0
-            else "kinesisctl " + command + " failed: " + " ".join(output)[:300]
+            else " ".join(["kinesisctl", *argv[1:]]) + " failed: " + " ".join(output)[:300]
         ),
     )
 

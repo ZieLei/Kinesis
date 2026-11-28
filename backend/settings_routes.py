@@ -579,6 +579,22 @@ async def read_gcash_qr_image(
     return data, extension, media_type
 
 
+def apply_backup_schedule(schedule: str, db: Session) -> None:
+    """Put a changed backup schedule into effect on this host.
+
+    Best effort: the setting is already saved. Settings -> Database backups
+    shows whether it was applied and offers "Apply now" if not.
+    """
+    from server_control_routes import request_backup_schedule
+
+    try:
+        request_backup_schedule(schedule, None, db)
+    except HTTPException as exc:
+        logger.warning("Backup schedule saved but not applied: %s", exc.detail)
+    except Exception:
+        logger.exception("Backup schedule saved but could not be applied.")
+
+
 async def notify_settings_updated(version: int) -> None:
     try:
         delivered = await broadcast_settings_updated(version)
@@ -707,11 +723,15 @@ async def update_admin_settings(
                 },
             )
 
+        previous_schedule = (row.settings or {}).get("backupSchedule")
         row.settings = payload.settings.model_dump(mode="json")
         row.version += 1
 
         db.commit()
         db.refresh(row)
+
+        if payload.settings.backupSchedule != previous_schedule:
+            apply_backup_schedule(payload.settings.backupSchedule, db)
 
         try:
             apply_application_log_level(payload.settings.logLevel)

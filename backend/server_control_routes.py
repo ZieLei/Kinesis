@@ -7,9 +7,14 @@ systemd sandbox that cannot reach the service manager (and a restart would
 kill it mid-request). Instead the backend writes a small request file into
 <data dir>/control/. A separate, unsandboxed unit (kinesis-control.path /
 kinesis-control.service, running deploy/control/kinesis_control.py) validates
-the request and runs `kinesisctl restart` or `kinesisctl stop`, then writes
-result.json. The backend can only ask for the two allowed actions; it never
-runs a command.
+the request and runs `kinesisctl restart`, `kinesisctl stop` or
+`kinesisctl backup-schedule SCHEDULE`, then writes result.json. The backend
+can only ask for these actions; it never runs a command.
+
+The automatic backup schedule travels the same way: saving it in Settings
+(or "Apply now" in Settings -> Database backups) asks the helper to run
+`kinesisctl backup-schedule`, which installs and sets kinesis-backup.timer and
+records what it applied in <data dir>/control/backup-schedule.json.
 """
 
 import json
@@ -48,6 +53,9 @@ REQUEST_VALID_SECONDS = 120
 
 # Admin action -> kinesisctl command. Nothing else can be requested.
 ACTION_COMMANDS = {"restart": "restart", "shutdown": "stop"}
+
+# Values of the backupSchedule setting; the control helper accepts the same.
+BACKUP_SCHEDULES = ("every-6-hours", "every-12-hours", "daily", "weekly", "manual")
 
 
 def control_directory() -> Path:
@@ -192,15 +200,29 @@ def request_server_action(action: Literal["restart", "shutdown"], admin: object,
             detail="A server action is already waiting to run.",
         )
 
-    username = getattr(admin, "username", None)
     request = {
         "id": secrets.token_hex(8),
         "action": action,
         "command": ACTION_COMMANDS[action],
-        "requested_by": username,
+        "requested_by": getattr(admin, "username", None),
         "requested_at": datetime.now(timezone.utc).isoformat(),
     }
 
+    write_control_request(request)
+
+    _record(
+        db,
+        f"server.{action}_requested",
+        "Server restart requested" if action == "restart" else "Server shutdown requested",
+        severity="warning",
+        details={"request_id": request["id"]},
+    )
+    db.commit()
+
+    return {"id": request["id"], "action": action, "state": "requested"}
+
+
+def write_control_request(request: dict) -> None:
     directory = control_directory()
 
     # Write the whole file, then rename it into place: the helper (which is
@@ -219,17 +241,6 @@ def request_server_action(action: Literal["restart", "shutdown"], admin: object,
             detail="The server control request could not be written.",
         ) from error
 
-    _record(
-        db,
-        f"server.{action}_requested",
-        "Server restart requested" if action == "restart" else "Server shutdown requested",
-        severity="warning",
-        details={"request_id": request["id"]},
-    )
-    db.commit()
-
-    return {"id": request["id"], "action": action, "state": "requested"}
-
 
 @router.post("/server/restart", status_code=status.HTTP_202_ACCEPTED, response_model=ServerActionResponse)
 def post_restart(
@@ -245,6 +256,95 @@ def post_shutdown(
     db: Session = Depends(get_db),
 ):
     return request_server_action("shutdown", admin, db)
+
+
+# --------------------------------------------------
+# Automatic backup schedule
+# --------------------------------------------------
+
+
+def saved_backup_schedule(db: Session) -> str:
+    from settings_routes import get_or_create_settings
+
+    value = (get_or_create_settings(db).settings or {}).get("backupSchedule")
+    return value if value in BACKUP_SCHEDULES else "daily"
+
+
+def request_backup_schedule(schedule: str, admin: object, db: Session) -> dict:
+    """Ask the control helper to run `kinesisctl backup-schedule SCHEDULE`."""
+
+    if schedule not in BACKUP_SCHEDULES:
+        raise HTTPException(status_code=422, detail="Unknown backup schedule.")
+
+    if not control_available():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Automatic backups cannot be set from here on this host. Run "
+                "`kinesisctl backup-schedule " + schedule + "` on the server."
+            ),
+        )
+
+    if pending_request() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Another server action is waiting to run. Try again in a moment.",
+        )
+
+    request = {
+        "id": secrets.token_hex(8),
+        "action": "backup-schedule",
+        "command": "backup-schedule",
+        "schedule": schedule,
+        "requested_by": getattr(admin, "username", None),
+        "requested_at": datetime.now(timezone.utc).isoformat(),
+    }
+    write_control_request(request)
+
+    _record(
+        db,
+        "server.backup_schedule_requested",
+        f"Automatic backup schedule set to {schedule}",
+        details={"request_id": request["id"], "schedule": schedule},
+    )
+    db.commit()
+
+    return {"id": request["id"], "action": "backup-schedule", "state": "requested"}
+
+
+def backup_schedule_payload(db: Session) -> dict:
+    from system_health import backup_check
+
+    request = pending_request()
+    result = last_result()
+
+    return {
+        "available": control_available(),
+        "saved": saved_backup_schedule(db),
+        # What kinesisctl last applied on this host, or None if never.
+        "applied": read_json(control_directory() / "backup-schedule.json"),
+        "pending": bool(request and request.get("command") == "backup-schedule"),
+        "last": result if result and result.get("command") == "backup-schedule" else None,
+        "last_backup": backup_check(),
+    }
+
+
+@router.get("/server/backup-schedule", summary="Automatic backups: saved and applied schedule")
+def get_backup_schedule(
+    _admin: object = Depends(require_admin_session),
+    db: Session = Depends(get_db),
+):
+    return backup_schedule_payload(db)
+
+
+@router.post("/server/backup-schedule", status_code=status.HTTP_202_ACCEPTED, response_model=ServerActionResponse)
+def post_backup_schedule(
+    admin: object = Depends(require_admin_session),
+    db: Session = Depends(get_db),
+):
+    """Apply the saved schedule on this host (installs the timer if needed)."""
+
+    return request_backup_schedule(saved_backup_schedule(db), admin, db)
 
 
 # --------------------------------------------------

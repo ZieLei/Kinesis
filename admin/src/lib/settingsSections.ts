@@ -3,10 +3,8 @@ import {
   Package,
   Receipt,
   ShieldCheck,
-  Server,
   Terminal,
   HardDrive,
-  LockKeyhole,
 } from "lucide-react";
 import type { SectionDefinition } from "../types/settings";
 
@@ -140,7 +138,7 @@ export const sections: SectionDefinition[] = [
     id: "receipts",
     title: "Tax & receipts",
     description: "Configure tax, receipt content, and delivery.",
-    keywords: "tax vat receipt printer bluetooth sms qr digital header footer notes",
+    keywords: "tax vat receipt header footer notes gcash",
     icon: Receipt,
     fields: [
       {
@@ -152,31 +150,6 @@ export const sections: SectionDefinition[] = [
         max: 100,
         step: 0.01,
         suffix: "%",
-      },
-      {
-        key: "receiptOutput",
-        notInEffect:
-          "The POS does not use this preference. Receipts are shown on the terminal and printed or shared from there.",
-        label: "Default receipt output",
-        description: "Default destination after a sale.",
-        type: "select",
-        options: [
-          { label: "Bluetooth thermal printer", value: "bluetooth" },
-          { label: "SMS receipt", value: "sms" },
-          { label: "QR code receipt", value: "qr" },
-        ],
-      },
-      {
-        key: "digitalReceipts",
-        notInEffect:
-          "Digital receipt delivery is not implemented. This switch has no effect.",
-        label: "Enable digital receipts",
-        description: "Allow electronic receipt delivery.",
-        type: "select",
-        options: [
-          { label: "Disabled", value: "false" },
-          { label: "Enabled", value: "true" },
-        ],
       },
       {
         key: "receiptHeader",
@@ -205,7 +178,7 @@ export const sections: SectionDefinition[] = [
     id: "permissions",
     title: "Cashier permissions",
     description: "Set safeguards for sales actions on POS terminals.",
-    keywords: "cashier supervisor pin discount permissions authorization custom line items lock inactivity",
+    keywords: "cashier supervisor pin discount permissions authorization lock inactivity",
     icon: ShieldCheck,
     badge: "Access control",
     fields: [
@@ -217,18 +190,6 @@ export const sections: SectionDefinition[] = [
         options: [
           { label: "Required", value: "true" },
           { label: "Not required", value: "false" },
-        ],
-      },
-      {
-        key: "allowCustomLineItems",
-        notInEffect:
-          "Checkout accepts only catalog products and services. Custom line items are not implemented.",
-        label: "Allow custom line items",
-        description: "Allow manually priced services, such as labor charges.",
-        type: "select",
-        options: [
-          { label: "Disabled", value: "false" },
-          { label: "Enabled", value: "true" },
         ],
       },
       {
@@ -258,91 +219,22 @@ export const sections: SectionDefinition[] = [
     ],
   },
   {
-    id: "server",
-    title: "Server & network",
-    description:
-      "Stored network preferences. The running server's address, port and allowed origins come from its deployment configuration.",
-    keywords: "backend api host address port cors websocket heartbeat offline queue network lan restart",
-    icon: Server,
-    badge: "Backend",
-    fields: [
-      {
-        key: "listenAddress",
-        notInEffect:
-          "The backend's bind address is set by how it is started (service definition or uvicorn command), not here.",
-        label: "Listen address",
-        description: "Network interface the API binds to.",
-        type: "select",
-        options: [
-          { label: "0.0.0.0 — All interfaces", value: "0.0.0.0" },
-          { label: "127.0.0.1 — Localhost only", value: "127.0.0.1" },
-        ],
-      },
-      {
-        key: "httpPort",
-        notInEffect:
-          "The backend's port is set by how it is started (service definition or uvicorn command), not here.",
-        label: "HTTP port",
-        description: "Port used by the API and WebSocket endpoint.",
-        type: "number",
-        min: 1,
-        max: 65535,
-      },
-      {
-        key: "websocketHeartbeat",
-        notInEffect:
-          "Connection checks use built-in intervals and KINESIS_TERMINAL_HEARTBEAT_TIMEOUT_SECONDS from the backend environment file.",
-        label: "WebSocket heartbeat",
-        description: "Interval used to detect disconnected terminals.",
-        type: "number",
-        min: 5,
-        max: 300,
-        suffix: "seconds",
-      },
-      {
-        key: "offlineQueueStrategy",
-        notInEffect:
-          "Terminals do not queue operations. Sales and stock changes need a connection to the Kinesis server.",
-        label: "Offline queue strategy",
-        description: "How pending terminal operations are handled during outages.",
-        type: "select",
-        options: [
-          { label: "Queue and retry", value: "queue-and-retry" },
-          { label: "Queue; manual reconciliation", value: "manual-reconciliation" },
-          { label: "Reject operations when offline", value: "reject-offline" },
-        ],
-      },
-      {
-        key: "corsOrigins",
-        notInEffect:
-          "Allowed origins come from KINESIS_ADMIN_ALLOWED_ORIGINS and KINESIS_POS_ALLOWED_ORIGINS in the backend environment file.",
-        label: "CORS allowed origins",
-        description:
-          "Enter one origin per line, including scheme and port. Avoid wildcards in production.",
-        type: "textarea",
-        rows: 3,
-      },
-    ],
-  },
-  {
     id: "backups",
     title: "Database backups",
-    description: "Backups are created manually from the Database page.",
-    keywords: "database backup restore schedule storage retention local automatic",
+    description: "Back up the database and uploaded images automatically on this server.",
+    keywords: "database backup restore schedule storage retention local automatic nightly timer",
     icon: HardDrive,
     fields: [
       {
         key: "backupSchedule",
-        notInEffect:
-          "Kinesis does not create automatic backups. Create backups manually under Database → Create and download.",
         label: "Automatic backup schedule",
-        description: "Saved preference for a future automatic backup feature.",
+        description: "Applied to the server when you save. Manual only turns automatic backups off.",
         type: "select",
         options: [
-          { label: "Every 6 hours", value: "every-6-hours" },
-          { label: "Every 12 hours", value: "every-12-hours" },
-          { label: "Daily", value: "daily" },
-          { label: "Weekly", value: "weekly" },
+          { label: "Every 6 hours — 12:30, 6:30 AM and PM", value: "every-6-hours" },
+          { label: "Every 12 hours — 11:30 AM and PM", value: "every-12-hours" },
+          { label: "Daily — 11:30 PM", value: "daily" },
+          { label: "Weekly — Sunday 11:30 PM", value: "weekly" },
           { label: "Manual only", value: "manual" },
         ],
       },
@@ -370,10 +262,8 @@ export const sections: SectionDefinition[] = [
       },
       {
         key: "consoleBufferLines",
-        notInEffect:
-          "The admin console keeps a fixed 2,000 log lines.",
         label: "Console buffer retention",
-        description: "Maximum log lines kept in the admin console's memory.",
+        description: "Maximum log lines kept on the Console page.",
         type: "select",
         options: [
           { label: "250 lines", value: "250" },
@@ -385,13 +275,5 @@ export const sections: SectionDefinition[] = [
         ],
       },
     ],
-  },
-  {
-    id: "security",
-    title: "Security notes",
-    description: "Review implementation requirements before connecting the backend.",
-    keywords: "security credentials plaintext audit idempotent conflict validation authorization",
-    icon: LockKeyhole,
-    fields: [],
   },
 ];

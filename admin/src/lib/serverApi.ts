@@ -1,6 +1,7 @@
 import { apiRequest } from "./api";
 
 import type {
+  BackupScheduleStatus,
   NotificationsResponse,
   ServerAction,
   ServerActionResponse,
@@ -33,5 +34,20 @@ export function fetchNotifications(signal?: AbortSignal): Promise<NotificationsR
     method: "GET",
     cache: "no-store",
     signal,
+  });
+}
+
+export function fetchBackupSchedule(signal?: AbortSignal): Promise<BackupScheduleStatus> {
+  return apiRequest<BackupScheduleStatus>("/api/admin/server/backup-schedule", {
+    method: "GET",
+    cache: "no-store",
+    signal,
+  });
+}
+
+/** Apply the saved schedule on the server (installs the timer if needed). */
+export function applyBackupSchedule(): Promise<ServerActionResponse> {
+  return apiRequest<ServerActionResponse>("/api/admin/server/backup-schedule", {
+    method: "POST",
   });
 }

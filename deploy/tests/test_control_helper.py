@@ -85,6 +85,25 @@ class ControlHelperTests(unittest.TestCase):
             self.assertEqual(self.result()["state"], "failed")
             self.assertFalse((self.dir / "request.json").exists())
 
+    def test_backup_schedule_passes_only_a_known_schedule(self):
+        self.request(action="backup-schedule", command="backup-schedule", schedule="daily")
+        self.assertEqual(self.run_helper().returncode, 0)
+        self.assertEqual(self.calls(), ["backup-schedule", "daily"])
+        self.assertEqual(self.result()["state"], "done")
+        self.assertIn("backup-schedule daily", self.result()["message"])
+
+    def test_unknown_backup_schedules_are_never_run(self):
+        for schedule in ["hourly", "daily; reboot", "$(reboot)", "", None, ["daily"]]:
+            self.request(action="backup-schedule", command="backup-schedule", schedule=schedule)
+            self.run_helper()
+            self.assertEqual(self.calls(), [], schedule)
+            self.assertEqual(self.result()["state"], "failed")
+
+    def test_restart_ignores_a_schedule_field(self):
+        self.request(schedule="daily")
+        self.run_helper()
+        self.assertEqual(self.calls(), ["restart"])
+
     def test_expired_request_is_refused(self):
         old = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
         self.request(requested_at=old)

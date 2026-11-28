@@ -22,6 +22,9 @@
 #                                         into this installation (LIST of
 #                                         backend,deploy,pos,admin) and
 #                                         restart the backend
+#   kinesisctl backup-schedule [SCHEDULE] automatic backups: every-6-hours,
+#                                         every-12-hours, daily, weekly or
+#                                         manual (off); no SCHEDULE: status
 #   kinesisctl psql                       SQL shell on the Kinesis database
 #   kinesisctl smoke [--lan-ip IP]        read-only network checks
 #   kinesisctl version
@@ -36,7 +39,7 @@
 set -euo pipefail
 
 die() { printf 'kinesisctl: %s\n' "$*" >&2; exit 2; }
-usage() { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 WANT_SCOPE=""
 ARGS=()
@@ -718,6 +721,92 @@ redeploy() {
     [[ $FAILURES -eq 0 ]] || exit 1
 }
 
+# backup-schedule: install the backup units if needed and set how often
+# kinesis-backup.timer runs, or switch it off ("manual"). Also run by the
+# control helper when the administrator saves Settings -> Database backups.
+# The applied schedule is recorded in $DATA/control/backup-schedule.json,
+# which the admin console shows.
+BACKUP_SCHEDULES="every-6-hours every-12-hours daily weekly manual"
+
+backup_calendar() {
+    case "$1" in
+        every-6-hours) echo "*-*-* 00/6:30:00" ;;
+        every-12-hours) echo "*-*-* 11,23:30:00" ;;
+        daily) echo "*-*-* 23:30:00" ;;
+        weekly) echo "Sun *-*-* 23:30:00" ;;
+        manual) echo "" ;;
+        *) return 1 ;;
+    esac
+}
+
+backup_schedule() {
+    [[ "$MANAGER" == systemd ]] \
+        || die "backup-schedule: automatic backups need systemd; on macOS create backups from the admin console's Database page."
+    local schedule="${1:-}"
+    local unit_dir state="$DATA/control/backup-schedule.json"
+    if [[ "$SCOPE" == user ]]; then unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+    else unit_dir=/etc/systemd/system
+    fi
+
+    if [[ -z "$schedule" ]]; then
+        if [[ -r "$state" ]]; then cat "$state"; echo; else echo "No backup schedule has been applied on this host."; fi
+        "${SYSTEMCTL[@]}" list-timers kinesis-backup.timer --all --no-pager 2>/dev/null || true
+        return 0
+    fi
+    local calendar
+    calendar="$(backup_calendar "$schedule")" \
+        || die "backup-schedule: SCHEDULE is one of: $BACKUP_SCHEDULES"
+
+    # Install (or refresh) the service and timer from this release.
+    local unit
+    for unit in kinesis-backup.service kinesis-backup.timer; do
+        if [[ "$SCOPE" == user ]]; then
+            local template="$CODE/deploy/services/systemd-user/$unit.in"
+            [[ -f "$template" ]] || die "backup-schedule: missing $template"
+            mkdir -p "$unit_dir"
+            sed -e "s|@CODE@|$CODE|g" -e "s|@CONFIG@|$CONFIG|g" -e "s|@DATA@|$DATA|g" "$template" > "$unit_dir/$unit.tmp"
+            ! grep -q '@[A-Z_]*@' "$unit_dir/$unit.tmp" || die "backup-schedule: unfilled placeholder in $unit"
+            mv "$unit_dir/$unit.tmp" "$unit_dir/$unit"
+        else
+            [[ -f "$CODE/deploy/services/systemd/$unit" ]] || die "backup-schedule: missing $CODE/deploy/services/systemd/$unit"
+            priv install -m 0644 "$CODE/deploy/services/systemd/$unit" "$unit_dir/$unit"
+        fi
+    done
+
+    # The schedule itself lives in a drop-in, so a redeploy of the timer
+    # unit keeps it. An empty OnCalendar= first clears the packaged one.
+    priv mkdir -p "$unit_dir/kinesis-backup.timer.d"
+    if [[ -n "$calendar" ]]; then
+        printf '# Written by kinesisctl backup-schedule %s\n[Timer]\nOnCalendar=\nOnCalendar=%s\n' "$schedule" "$calendar" \
+            | priv tee "$unit_dir/kinesis-backup.timer.d/schedule.conf" >/dev/null
+    else
+        priv rm -f "$unit_dir/kinesis-backup.timer.d/schedule.conf"
+    fi
+    priv "${SYSTEMCTL[@]}" daemon-reload
+
+    local next=""
+    if [[ -n "$calendar" ]]; then
+        priv "${SYSTEMCTL[@]}" enable --now kinesis-backup.timer >/dev/null 2>&1 \
+            || die "backup-schedule: could not enable kinesis-backup.timer"
+        # A changed schedule only takes effect once the timer restarts.
+        priv "${SYSTEMCTL[@]}" restart kinesis-backup.timer
+        next="$("${SYSTEMCTL[@]}" show kinesis-backup.timer -p NextElapseUSecRealtime --value 2>/dev/null || true)"
+        echo "Automatic backups: $schedule ($calendar). Next run: ${next:-unknown}."
+    else
+        priv "${SYSTEMCTL[@]}" disable --now kinesis-backup.timer >/dev/null 2>&1 || true
+        echo "Automatic backups are off. Create backups from the admin console's Database page."
+    fi
+
+    # Readable by the backend (it only reads it); written atomically.
+    if [[ -d "$DATA/control" ]]; then
+        printf '{"schedule": "%s", "calendar": "%s", "next_run": "%s", "applied_at": "%s"}\n' \
+            "$schedule" "$calendar" "$next" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            | priv tee "$state.tmp" >/dev/null
+        priv chmod 0644 "$state.tmp"
+        priv mv "$state.tmp" "$state"
+    fi
+}
+
 case "$COMMAND" in
     start)
         AUTO=0
@@ -969,6 +1058,9 @@ case "$COMMAND" in
         ;;
     redeploy)
         redeploy "$@"
+        ;;
+    backup-schedule)
+        backup_schedule "$@"
         ;;
     psql)
         case "$SCOPE" in

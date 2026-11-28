@@ -1,6 +1,6 @@
-# Nightly database + uploads backup (system scope). Not yet installed by
-# install-kinesis.sh: copy to /etc/systemd/system and enable the timer
-# (see docs/deployment/BACKUPS.md). Exits non-zero, so the unit shows as
+# Database + uploads backup (system scope). Installed and scheduled by
+# `kinesisctl backup-schedule` (Settings -> Database backups); see
+# docs/deployment/BACKUPS.md. Exits non-zero, so the unit shows as
 # failed, if the dump cannot be written or read back.
 [Unit]
 Description=Back up the Kinesis database and uploads

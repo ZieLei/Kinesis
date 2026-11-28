@@ -76,7 +76,7 @@ def backup_check(now: datetime | None = None) -> dict:
             "backup",
             "Backups",
             "critical",
-            "No scheduled backup has ever run. Enable the nightly backup timer.",
+            "No automatic backup has run yet. Turn them on in Settings → Database backups.",
         )
 
     try:

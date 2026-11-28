@@ -1,5 +1,6 @@
-# Nightly database + uploads backup (user scope). Not yet installed by
-# install-kinesis.sh; see docs/deployment/BACKUPS.md.
+# Database + uploads backup (user scope). Installed and scheduled by
+# `kinesisctl backup-schedule` (Settings -> Database backups); see
+# docs/deployment/BACKUPS.md.
 [Unit]
 Description=Back up the Kinesis database and uploads
 

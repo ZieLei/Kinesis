@@ -204,3 +204,65 @@ def test_notifications_list_what_needs_attention(client_factory, db_session):
 
     ids = [item["id"] for item in body["items"]]
     assert len(ids) == len(set(ids))
+
+
+def save_settings(admin, csrf, **fields):
+    body = admin.get("/api/admin/settings").json()
+    body["settings"].update(fields)
+    return admin.put(
+        "/api/admin/settings",
+        headers=admin_headers(csrf),
+        json={"expected_version": body["version"], "settings": body["settings"]},
+    )
+
+
+def test_changing_the_backup_schedule_asks_the_helper_to_apply_it(client_factory, db_session, control_dir):
+    admin, csrf = admin_client(client_factory, db_session)
+
+    assert save_settings(admin, csrf, backupSchedule="every-6-hours").status_code == 200
+    request = json.loads((control_dir / "request.json").read_text())
+    assert (request["command"], request["schedule"]) == ("backup-schedule", "every-6-hours")
+
+    status_body = admin.get("/api/admin/server/backup-schedule").json()
+    assert status_body["available"] is True
+    assert status_body["saved"] == "every-6-hours"
+    assert status_body["pending"] is True
+    assert status_body["applied"] is None
+
+    # What kinesisctl records once it has applied the schedule.
+    (control_dir / "request.json").unlink()
+    (control_dir / "backup-schedule.json").write_text(json.dumps({"schedule": "every-6-hours", "next_run": "Sat 2026-11-28 18:30:00 PST"}))
+    (control_dir / "result.json").write_text(json.dumps({"id": request["id"], "command": "backup-schedule", "state": "done"}))
+    status_body = admin.get("/api/admin/server/backup-schedule").json()
+    assert status_body["applied"]["schedule"] == "every-6-hours"
+    assert status_body["last"]["state"] == "done"
+    assert status_body["pending"] is False
+
+
+def test_saving_other_settings_does_not_touch_the_backup_schedule(client_factory, db_session, control_dir):
+    admin, csrf = admin_client(client_factory, db_session)
+
+    assert save_settings(admin, csrf, receiptFooter="Salamat!").status_code == 200
+    assert not (control_dir / "request.json").exists()
+
+
+def test_apply_now_requests_the_saved_schedule(client_factory, db_session, control_dir):
+    admin, csrf = admin_client(client_factory, db_session)
+
+    response = admin.post("/api/admin/server/backup-schedule", headers=admin_headers(csrf))
+    assert response.status_code == 202, response.text
+    request = json.loads((control_dir / "request.json").read_text())
+    assert (request["command"], request["schedule"]) == ("backup-schedule", "daily")
+
+    # One request at a time.
+    assert admin.post("/api/admin/server/backup-schedule", headers=admin_headers(csrf)).status_code == 409
+
+
+def test_a_saved_schedule_is_kept_even_without_the_helper(client_factory, db_session, tmp_path, monkeypatch):
+    monkeypatch.setattr(server_control_routes, "control_directory", lambda: tmp_path / "missing")
+    admin, csrf = admin_client(client_factory, db_session)
+
+    assert save_settings(admin, csrf, backupSchedule="weekly").status_code == 200
+    body = admin.get("/api/admin/server/backup-schedule").json()
+    assert (body["available"], body["saved"]) == (False, "weekly")
+    assert admin.post("/api/admin/server/backup-schedule", headers=admin_headers(csrf)).status_code == 409

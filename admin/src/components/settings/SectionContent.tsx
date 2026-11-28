@@ -9,7 +9,6 @@ import PosContent from "./sections/PosContent";
 import InventoryContent from "./sections/InventoryContent";
 import ReceiptsContent from "./sections/ReceiptsContent";
 import PermissionsContent from "./sections/PermissionsContent";
-import ServerContent from "./sections/ServerContent";
 import BackupsContent from "./sections/BackupsContent";
 import DiagnosticsContent from "./sections/DiagnosticsContent";
 
@@ -87,14 +86,6 @@ export default function SectionContent({
         />
       );
 
-    case "server":
-      return (
-        <ServerContent
-          section={section}
-          settings={settings}
-          onUpdate={onUpdate}
-        />
-      );
 
     case "backups":
       return (
@@ -102,6 +93,7 @@ export default function SectionContent({
           section={section}
           settings={settings}
           onUpdate={onUpdate}
+          version={version}
         />
       );
 

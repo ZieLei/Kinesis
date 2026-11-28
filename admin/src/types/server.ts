@@ -49,3 +49,17 @@ export type NotificationsResponse = {
   as_of: string;
   items: AdminNotification[];
 };
+
+export type BackupSchedule = "every-6-hours" | "every-12-hours" | "daily" | "weekly" | "manual";
+
+export type BackupScheduleStatus = {
+  /** False until the control service is installed on the host. */
+  available: boolean;
+  /** The schedule saved in Settings. */
+  saved: BackupSchedule;
+  /** What kinesisctl last applied on this host; null if never. */
+  applied: { schedule: BackupSchedule; calendar?: string; next_run?: string; applied_at?: string } | null;
+  pending: boolean;
+  last: (ControlResult & { command?: string }) | null;
+  last_backup: { status: "ok" | "warning" | "critical"; detail: string };
+};

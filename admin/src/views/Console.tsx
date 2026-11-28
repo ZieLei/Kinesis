@@ -31,6 +31,7 @@ import {
 } from "../components/ui/styles";
 
 import { API_BASE_URL } from "../lib/api";
+import { fetchAdminSettings } from "../lib/adminApi";
 
 
 type LogLevel =
@@ -84,7 +85,8 @@ type ServerMessage =
   };
 
 
-const MAX_LOG_ENTRIES = 2000;
+// Used until Settings → Logs & diagnostics → Console buffer retention loads.
+const DEFAULT_LOG_ENTRIES = 1000;
 
 
 const LOG_FILTERS: LogFilter[] = [
@@ -278,6 +280,28 @@ export default function Console() {
   const commandInputRef =
     useRef<HTMLInputElement | null>(null);
 
+  // Lines kept in memory: the "Console buffer retention" setting.
+  const maxEntriesRef = useRef(DEFAULT_LOG_ENTRIES);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetchAdminSettings(controller.signal)
+      .then((response) => {
+        const lines = Number(response.settings.consoleBufferLines);
+
+        if (Number.isInteger(lines) && lines > 0) {
+          maxEntriesRef.current = lines;
+          setLogs((current) => current.slice(-lines));
+        }
+      })
+      .catch(() => {
+        // Keep the default; the console works without the setting.
+      });
+
+    return () => controller.abort();
+  }, []);
+
 
   // --------------------------------------------------
   // Keep pause state synchronized
@@ -310,7 +334,7 @@ export default function Console() {
       };
 
       setLogs((current) =>
-        [...current, entry].slice(-MAX_LOG_ENTRIES),
+        [...current, entry].slice(-maxEntriesRef.current),
       );
     },
     [],
