@@ -1,7 +1,10 @@
-import type { ReactNode, RefObject } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { Download, RefreshCw, Upload } from "lucide-react";
 
 import { formatFileSize } from "../../lib/formatFileSize";
+import { openTab } from "../../lib/navigation";
+import { fetchBackupSchedule } from "../../lib/serverApi";
+import type { BackupScheduleStatus } from "../../types/server";
 import type {
   BackupFormat,
   BackupMetadata,
@@ -59,12 +62,47 @@ function formatDateTime(value: string): string {
   });
 }
 
+const SCHEDULE_LABELS: Record<string, string> = {
+  "every-6-hours": "Every 6 hours",
+  "every-12-hours": "Every 12 hours",
+  daily: "Daily",
+  weekly: "Weekly",
+  manual: "Off",
+};
+
+/** The schedule actually applied on the server, not just the saved one. */
+function AutomaticBackupBadge() {
+  const [status, setStatus] = useState<BackupScheduleStatus | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchBackupSchedule(controller.signal)
+      .then(setStatus)
+      .catch(() => setStatus(null));
+    return () => controller.abort();
+  }, []);
+
+  if (!status) return null;
+
+  const applied = status.applied?.schedule;
+
+  if (!applied || applied === "manual") {
+    return <StatusBadge label={applied ? "Off" : "Not set up"} tone="yellow" />;
+  }
+
+  return (
+    <StatusBadge
+      label={applied === status.saved ? SCHEDULE_LABELS[applied] ?? applied : "Not applied yet"}
+      tone={applied === status.saved ? "green" : "yellow"}
+    />
+  );
+}
+
 export default function BackupSection({
   databaseConfigured,
   databaseConnected,
   databaseName,
   backupServiceAvailable,
-  s3Configured,
   backupCount,
   backups,
   backupRetentionDays,
@@ -86,13 +124,11 @@ export default function BackupSection({
   onCloseRestoreConfirm,
   onRequestRestore,
   onRequestBackup,
-  onRequestS3Backup,
 }: {
   databaseConfigured: boolean;
   databaseConnected: boolean;
   databaseName: string;
   backupServiceAvailable: boolean;
-  s3Configured: boolean;
   backupCount: number;
   backups: BackupMetadata[];
   backupRetentionDays: number;
@@ -114,7 +150,6 @@ export default function BackupSection({
   onCloseRestoreConfirm: () => void;
   onRequestRestore: () => void;
   onRequestBackup: (format: BackupFormat) => void;
-  onRequestS3Backup: () => void;
 }) {
   const backupDisabled =
     !databaseConfigured ||
@@ -176,21 +211,16 @@ export default function BackupSection({
           </ActionRow>
 
           <ActionRow
-            title="Remote backup"
-            description="Store encrypted copies in S3-compatible storage. Credentials and encryption settings must be configured on the backend."
-            status={
-              <StatusBadge
-                label={s3Configured ? "Configured" : "Not configured"}
-                tone={s3Configured ? "green" : "yellow"}
-              />
-            }
+            title="Automatic backups"
+            description="Back up the database and uploaded images on a schedule. Set it in Settings → Database backups."
+            status={<AutomaticBackupBadge />}
           >
             <button
               type="button"
-              onClick={onRequestS3Backup}
+              onClick={() => openTab("Settings", "backups")}
               className={buttonSecondary}
             >
-              Details
+              Change schedule
             </button>
           </ActionRow>
         </div>

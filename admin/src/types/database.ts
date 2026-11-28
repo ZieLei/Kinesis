@@ -10,7 +10,6 @@ export type DatabaseStatus = {
   server_version: string | null;
   response_time_ms: number | null;
   backup_service_available: boolean;
-  s3_configured: boolean;
   backup_retention_days: number;
   query_max_rows: number;
   error: string | null;

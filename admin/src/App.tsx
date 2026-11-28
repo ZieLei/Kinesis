@@ -37,6 +37,7 @@ import MachineLearning from "./views/MachineLearning";
 import Reports from "./views/Reports";
 
 import { API_BASE_URL, apiRequest } from "./lib/api";
+import { onOpenTab } from "./lib/navigation";
 
 
 const tabs = [
@@ -66,6 +67,15 @@ type BackendHealthResponse = {
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
+
+  // Pages can ask for another tab (lib/navigation.ts).
+  useEffect(
+    () =>
+      onOpenTab((tab) => {
+        if ((tabs as readonly string[]).includes(tab)) setActiveTab(tab as Tab);
+      }),
+    [],
+  );
 
   const [theme, setTheme] = useState<Theme>(() => {
     try {

@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { takePendingSettingsSection } from "../lib/navigation";
 import { ApiError } from "../lib/api";
 import {
   deleteAdminGcashQr,
@@ -162,6 +163,20 @@ export function useSettingsManagement() {
     });
 
     return () => observer.disconnect();
+  }, [isLoading]);
+
+  // Opened from another page that asked for a section (lib/navigation.ts).
+  useEffect(() => {
+    if (isLoading) return;
+
+    const section = takePendingSettingsSection();
+    if (!section) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(section)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+    return () => window.cancelAnimationFrame(frame);
   }, [isLoading]);
 
 

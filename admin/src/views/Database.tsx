@@ -69,7 +69,6 @@ export default function Database() {
         databaseConnected={db.connected}
         databaseName={db.status?.database_name ?? ""}
         backupServiceAvailable={db.backupServiceAvailable}
-        s3Configured={db.s3Configured}
         backupCount={db.backupCount}
         backups={db.backups}
         backupRetentionDays={db.backupRetentionDays}
@@ -91,7 +90,6 @@ export default function Database() {
         onCloseRestoreConfirm={db.closeRestoreConfirm}
         onRequestRestore={db.requestRestore}
         onRequestBackup={db.requestBackup}
-        onRequestS3Backup={db.requestS3Backup}
       />
 
       {/* Read-only SQL query */}

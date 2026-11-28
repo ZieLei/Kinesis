@@ -508,17 +508,6 @@ export function useDatabaseManagement() {
   );
 
 
-  const requestS3Backup = useCallback(() => {
-    setNotice(
-      status?.s3_configured
-        ? (
-          "Remote backup is reported as configured, but no S3 backup endpoint is implemented yet. No remote backup was attempted."
-        )
-        : (
-          "Remote backups are not configured on the backend. No S3 upload was attempted."
-        ),
-    );
-  }, [status?.s3_configured]);
 
 
   // --------------------------------------------------
@@ -641,8 +630,6 @@ export function useDatabaseManagement() {
     backupServiceAvailable:
       status?.backup_service_available ?? false,
 
-    s3Configured:
-      status?.s3_configured ?? false,
 
     backupBusy,
     restoreBusy,
@@ -668,7 +655,6 @@ export function useDatabaseManagement() {
 
     // Backup actions
     requestBackup,
-    requestS3Backup,
 
     // SQL query
     query,

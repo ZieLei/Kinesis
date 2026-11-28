@@ -602,7 +602,6 @@ def get_database_status(
         "server_version": None,
         "response_time_ms": None,
         "backup_service_available": bool(tools["pg_dump"] and tools["pg_restore"]),
-        "s3_configured": False,
         "backup_retention_days": admin_settings.backup_retention_days,
         "query_max_rows": admin_settings.query_max_rows,
         "error": None,
