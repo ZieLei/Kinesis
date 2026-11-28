@@ -25,6 +25,10 @@
 #   kinesisctl psql                       SQL shell on the Kinesis database
 #   kinesisctl smoke [--lan-ip IP]        read-only network checks
 #   kinesisctl version
+#   kinesisctl yay [--seconds N] [--text T] [--volume 0-100] [--mute]
+#                  [--terminal]           confetti, fireworks, sound and
+#                                         "Defended" all over your screen for
+#                                         5 minutes (Ctrl+C stops)
 #
 # Linux: --user / --system pick the installation when both exist.
 # macOS: start/stop also switch start-at-boot on/off (launchd semantics).
@@ -32,7 +36,7 @@
 set -euo pipefail
 
 die() { printf 'kinesisctl: %s\n' "$*" >&2; exit 2; }
-usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 WANT_SCOPE=""
 ARGS=()
@@ -47,6 +51,62 @@ set -- ${ARGS[@]+"${ARGS[@]}"}
 [[ $# -gt 0 ]] || usage 2
 COMMAND="$1"; shift
 [[ "$COMMAND" == -h || "$COMMAND" == --help || "$COMMAND" == help ]] && usage 0
+
+# yay: confetti on the desktop. Needs no installation, config or privileges,
+# so it runs before any of that is looked up.
+#   1. On Wayland, the GPU version (tools/confetti-rs, Rust + wgpu). It is
+#      built once with cargo into ~/.cache/kinesis, and again when its
+#      sources change.
+#   2. Otherwise, or when that cannot build or run here (exit code 3), the
+#      Python version (tools/confetti.py, GTK 4 + Cairo, or the terminal).
+if [[ "$COMMAND" == yay ]]; then
+    self="$0"
+    resolved="$(readlink -f "$0" 2>/dev/null)" && self="$resolved"
+    tools="$(cd "$(dirname "$self")" && pwd)/tools"
+    confetti="$tools/confetti.py"
+    [[ -f "$confetti" ]] || die "yay: $confetti is missing"
+
+    if [[ " $* " != *" --terminal "* && -n "${WAYLAND_DISPLAY:-}" && -f "$tools/confetti-rs/Cargo.toml" ]]; then
+        target="${XDG_CACHE_HOME:-$HOME/.cache}/kinesis/confetti-target"
+        bin="$target/release/kinesis-confetti"
+        if command -v cargo >/dev/null 2>&1; then
+            stale=""
+            [[ -x "$bin" ]] || stale=1
+            [[ -n "$stale" ]] || [[ -z "$(find "$tools/confetti-rs" "$tools/fonts" -type f -newer "$bin" -print -quit 2>/dev/null)" ]] || stale=1
+            if [[ -n "$stale" ]]; then
+                echo "kinesisctl yay: building the GPU version (first time only, a minute or two)..." >&2
+                locked=()
+                [[ -f "$tools/confetti-rs/Cargo.lock" ]] && locked=(--locked)
+                CARGO_TARGET_DIR="$target" cargo build --release --quiet ${locked[@]+"${locked[@]}"} \
+                    --manifest-path "$tools/confetti-rs/Cargo.toml" >&2 \
+                    || echo "kinesisctl yay: the GPU version did not build; using the Python version." >&2
+            fi
+        fi
+        if [[ -x "$bin" ]]; then
+            # Not exec: exit code 3 means "fall back to Python". So pass
+            # Ctrl+C / kill / a closed terminal on to the show ourselves.
+            set +e
+            "$bin" "$@" &
+            child=$!
+            trap 'kill -TERM "$child" 2>/dev/null' INT TERM HUP
+            wait "$child"
+            rc=$?
+            while kill -0 "$child" 2>/dev/null; do
+                wait "$child"
+                rc=$?
+            done
+            trap - INT TERM HUP
+            set -e
+            [[ $rc -eq 3 ]] || exit "$rc"
+            echo "kinesisctl yay: the GPU version cannot run here; using the Python version." >&2
+        fi
+    fi
+
+    if [[ -x /usr/bin/python3 ]]; then py=/usr/bin/python3
+    else py="$(command -v python3)" || die "yay: needs python3"
+    fi
+    exec "$py" -I "$confetti" "$@"
+fi
 
 OS="$(uname -s)"
 MAC_CONF="/Library/Application Support/Kinesis/config/install.conf"

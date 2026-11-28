@@ -1,0 +1,23 @@
+[package]
+name = "kinesis-confetti"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "GPU confetti and fireworks overlay for `kinesisctl yay` (Wayland layer shell + wgpu)"
+
+[dependencies]
+wgpu = "30"
+smithay-client-toolkit = { version = "0.21", default-features = false, features = ["system"] }
+wayland-client = "0.31"
+raw-window-handle = "0.6"
+bytemuck = { version = "1", features = ["derive"] }
+fontdue = "0.9"
+fastrand = "2"
+signal-hook = "0.3"
+pollster = "0.4"
+cpal = "0.18"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
