@@ -69,7 +69,7 @@ const SOLD_RANGES: Record<string, { minUnits?: number; maxUnits?: number }> = {
 };
 
 export default function ProductPerformance() {
-  const top = useScrollToTop();
+  const { attach: attachTop, onScroll: onTopScroll, scrollEventThrottle: topScrollThrottle, visible: topVisible, scrollToTop: goToTop } = useScrollToTop();
   // "/reports" is only the Up target for a screen opened with no history
   // (deep link / web refresh); normal back pops the real stack.
   const { goBack } = useBackNavigation("/reports");
@@ -336,9 +336,9 @@ export default function ProductPerformance() {
 
         {/* Product list */}
         <ScrollView
-          ref={top.ref}
-          onScroll={top.onScroll}
-          scrollEventThrottle={top.scrollEventThrottle}
+          ref={attachTop}
+          onScroll={onTopScroll}
+          scrollEventThrottle={topScrollThrottle}
           className="flex-1"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 12 }}
@@ -568,7 +568,7 @@ export default function ProductPerformance() {
         onApply={handleApplyFilters}
         onReset={handleResetFilters}
       />
-          <ScrollToTopButton visible={top.visible} onPress={top.scrollToTop} bottom={112} />
+          <ScrollToTopButton visible={topVisible} onPress={goToTop} bottom={112} />
     </SafeAreaView>
   );
 }

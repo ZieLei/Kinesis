@@ -82,7 +82,7 @@ const percentageChange = (
 };
 
 export default function Dashboard() {
-  const top = useScrollToTop();
+  const { attach: attachTop, onScroll: onTopScroll, scrollEventThrottle: topScrollThrottle, visible: topVisible, scrollToTop: goToTop } = useScrollToTop();
   const { colorScheme, setColorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
 
@@ -301,9 +301,9 @@ export default function Dashboard() {
   return (
     <SafeAreaView className="flex-1 bg-ctp-base">
       <ScrollView
-          ref={top.ref}
-          onScroll={top.onScroll}
-          scrollEventThrottle={top.scrollEventThrottle}
+          ref={attachTop}
+          onScroll={onTopScroll}
+          scrollEventThrottle={topScrollThrottle}
         className="flex-1"
         contentContainerClassName="px-5 pb-24 pt-7"
         showsVerticalScrollIndicator={false}
@@ -459,7 +459,7 @@ export default function Dashboard() {
               className={`text-md font-inter ${isDark ? "text-[#4C4F69]" : "text-white/90"
                 }`}
             >
-              Today's Sales
+              Today&apos;s Sales
             </Text>
 
             <Text
@@ -707,7 +707,7 @@ export default function Dashboard() {
         onConfirm={() => void endCashierSession()}
         onCancel={() => setPendingAction(null)}
       />
-          <ScrollToTopButton visible={top.visible} onPress={top.scrollToTop} />
+          <ScrollToTopButton visible={topVisible} onPress={goToTop} />
     </SafeAreaView>
   );
 }

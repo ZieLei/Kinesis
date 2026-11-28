@@ -39,7 +39,7 @@ const CameraIcon = styledIcon(Camera);
 const RefreshCwIcon = styledIcon(RefreshCw);
 
 export default function NewSale() {
-  const top = useScrollToTop();
+  const { attach: attachTop, visible: topVisible, scrollToTop: goToTop, setVisible: setTopVisible } = useScrollToTop();
   const { canGoBack, goBack } = useBackNavigation();
   const scrollY = useSharedValue(0);
 
@@ -103,7 +103,7 @@ export default function NewSale() {
       const show = event.contentOffset.y > SHOW_AFTER;
       if (show !== shownTop.value) {
         shownTop.value = show;
-        scheduleOnRN(top.setVisible, show);
+        scheduleOnRN(setTopVisible, show);
       }
     },
   });
@@ -217,7 +217,7 @@ export default function NewSale() {
               ) : null}
 
               <Animated.FlatList
-                ref={top.ref}
+                ref={attachTop}
                 data={filteredProducts}
                 keyExtractor={(item) => item.id.toString()}
                 onScroll={scrollHandler}
@@ -263,7 +263,7 @@ export default function NewSale() {
         </View>
       </View>
           {/* Above the checkout bar (about 84px tall). */}
-      <ScrollToTopButton visible={top.visible} onPress={top.scrollToTop} bottom={100} />
+      <ScrollToTopButton visible={topVisible} onPress={goToTop} bottom={100} />
     </SafeAreaView>
   );
 }

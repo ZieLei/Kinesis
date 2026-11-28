@@ -13,7 +13,7 @@ import { useBackNavigation } from "@/hooks/useBackNavigation";
 const StyledChevronLeft = styledIcon(ChevronLeft);
 
 export default function Cart() {
-  const top = useScrollToTop();
+  const { attach: attachTop, onScroll: onTopScroll, scrollEventThrottle: topScrollThrottle, visible: topVisible, scrollToTop: goToTop } = useScrollToTop();
   // "/new-sale" is only the Up target for a screen opened with no history
   // (deep link / web refresh); normal back pops the real stack.
   const { goBack } = useBackNavigation("/new-sale");
@@ -53,9 +53,9 @@ export default function Cart() {
         </View>
 
         <FlatList
-          ref={top.ref}
-          onScroll={top.onScroll}
-          scrollEventThrottle={top.scrollEventThrottle}
+          ref={attachTop}
+          onScroll={onTopScroll}
+          scrollEventThrottle={topScrollThrottle}
           className="flex-1"
           data={items}
           keyExtractor={(item) => `${item.type}-${item.id}`}
@@ -196,7 +196,7 @@ export default function Cart() {
         </View>
       </View>
           {/* Above the checkout bar (about 84px tall). */}
-      <ScrollToTopButton visible={top.visible} onPress={top.scrollToTop} bottom={100} />
+      <ScrollToTopButton visible={topVisible} onPress={goToTop} bottom={100} />
     </SafeAreaView>
   );
 }

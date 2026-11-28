@@ -35,7 +35,7 @@ import Snackbar from "@/components/Snackbar";
 import type { Service } from "@/types/service";
 
 export default function Services() {
-  const top = useScrollToTop();
+  const { attach: attachTop, onScroll: onTopScroll, scrollEventThrottle: topScrollThrottle, visible: topVisible, scrollToTop: goToTop } = useScrollToTop();
   const { canGoBack, goBack } = useBackNavigation();
   const router = useRouter();
   const { colorScheme } = useColorScheme();
@@ -213,9 +213,9 @@ export default function Services() {
         </View>
 
         <FlatList
-          ref={top.ref}
-          onScroll={top.onScroll}
-          scrollEventThrottle={top.scrollEventThrottle}
+          ref={attachTop}
+          onScroll={onTopScroll}
+          scrollEventThrottle={topScrollThrottle}
           data={services}
           keyExtractor={(item) => String(item.id)}
           showsVerticalScrollIndicator={false}
@@ -422,7 +422,7 @@ export default function Services() {
       />
 
       <Snackbar message={notice} onHide={hideNotice} />
-          <ScrollToTopButton visible={top.visible} onPress={top.scrollToTop} />
+          <ScrollToTopButton visible={topVisible} onPress={goToTop} />
     </SafeAreaView>
   );
 }

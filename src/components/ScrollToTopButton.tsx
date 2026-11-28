@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Animated, Pressable } from "react-native";
 
 import ArrowUp from "lucide-react-native/icons/arrow-up";
@@ -21,7 +21,7 @@ type Props = {
  * positioned) parent. Fades in once the list is scrolled down.
  */
 export default function ScrollToTopButton({ visible, onPress, bottom = 16, right = 16 }: Props) {
-  const opacity = useRef(new Animated.Value(0)).current;
+  const [opacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     Animated.timing(opacity, {

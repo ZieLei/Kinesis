@@ -194,7 +194,7 @@ function ComparisonCard({
 
 export default function Reports() {
   const { canGoBack, goBack } = useBackNavigation();
-  const top = useScrollToTop();
+  const { attach: attachTop, onScroll: onTopScroll, scrollEventThrottle: topScrollThrottle, visible: topVisible, scrollToTop: goToTop, setVisible: setTopVisible } = useScrollToTop();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const { formatCurrency } = usePOSFormatting();
@@ -387,7 +387,7 @@ export default function Reports() {
               onPress={() => {
                 setSelected(tab);
                 setOpen(null);
-                top.setVisible(false);
+                setTopVisible(false);
               }}
               className={`flex-1 items-center justify-center rounded-md py-4 ${selected === tab ? "bg-ctp-blue" : "bg-ctp-mantle"
                 }`}
@@ -433,9 +433,9 @@ export default function Reports() {
         <View className="flex-1">
           {selected === "sale" ? (
             <ScrollView
-              ref={top.ref}
-              onScroll={top.onScroll}
-              scrollEventThrottle={top.scrollEventThrottle}
+              ref={attachTop}
+              onScroll={onTopScroll}
+              scrollEventThrottle={topScrollThrottle}
               showsVerticalScrollIndicator={false}
               contentContainerClassName="gap-4 pt-5 pb-24"
             >
@@ -538,9 +538,9 @@ export default function Reports() {
             </ScrollView>
           ) : (
             <ScrollView
-              ref={top.ref}
-              onScroll={top.onScroll}
-              scrollEventThrottle={top.scrollEventThrottle}
+              ref={attachTop}
+              onScroll={onTopScroll}
+              scrollEventThrottle={topScrollThrottle}
               showsVerticalScrollIndicator={false}
               contentContainerClassName="gap-4 pt-5 pb-24"
             >
@@ -734,7 +734,7 @@ export default function Reports() {
           setPickerOpen(false);
         }}
       />
-          <ScrollToTopButton visible={top.visible} onPress={top.scrollToTop} />
+          <ScrollToTopButton visible={topVisible} onPress={goToTop} />
     </SafeAreaView>
   );
 }

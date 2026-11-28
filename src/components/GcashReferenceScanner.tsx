@@ -231,7 +231,7 @@ export default function GcashReferenceScanner({
             </Text>
             <Text className="text-center font-inter-regular text-sm leading-6 text-ctp-subtext0">
               Kinesis uses the camera to read the reference number printed or
-              displayed on the customer's GCash receipt. The image is processed
+              displayed on the customer&apos;s GCash receipt. The image is processed
               on this device and is not uploaded for OCR.
             </Text>
             {cameraError ? (
@@ -269,7 +269,7 @@ export default function GcashReferenceScanner({
               </Text>
               <Text className="mt-1 font-inter-regular text-sm leading-5 text-ctp-subtext0">
                 OCR only suggests a value. Check every character against the
-                customer's receipt before using it.
+                customer&apos;s receipt before using it.
               </Text>
 
               {scanError ? (
@@ -355,7 +355,7 @@ export default function GcashReferenceScanner({
         ) : (
           <View className="flex-1 p-4">
             <Text className="mb-3 text-center font-inter-regular text-sm leading-5 text-ctp-subtext0">
-              Line up only the "Ref No." row of the receipt inside the frame.
+              Line up only the &quot;Ref No.&quot; row of the receipt inside the frame.
               Only the area inside the frame is read.
             </Text>
 

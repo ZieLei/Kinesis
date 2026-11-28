@@ -60,7 +60,7 @@ const formatTime = (value: string) =>
   });
 
 export default function Transactions() {
-  const top = useScrollToTop();
+  const { attach: attachTop, onScroll: onTopScroll, scrollEventThrottle: topScrollThrottle, visible: topVisible, scrollToTop: goToTop } = useScrollToTop();
   // "/dashboard" is only the Up target for a screen opened with no history
   // (deep link / web refresh); normal back pops the real stack.
   const { goBack } = useBackNavigation("/dashboard");
@@ -279,9 +279,9 @@ export default function Transactions() {
           />
         ) : (
           <FlatList
-          ref={top.ref}
-          onScroll={top.onScroll}
-          scrollEventThrottle={top.scrollEventThrottle}
+          ref={attachTop}
+          onScroll={onTopScroll}
+          scrollEventThrottle={topScrollThrottle}
             className="flex-1"
             data={transactions}
             keyExtractor={(item) => String(item.id)}
@@ -390,7 +390,7 @@ export default function Transactions() {
           </>
         ) : null}
       </View>
-          <ScrollToTopButton visible={top.visible} onPress={top.scrollToTop} bottom={104} />
+          <ScrollToTopButton visible={topVisible} onPress={goToTop} bottom={104} />
     </SafeAreaView>
   );
 }

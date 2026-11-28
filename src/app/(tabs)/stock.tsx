@@ -44,7 +44,7 @@ const StyledPlus = styledIcon(Plus);
 const StyledArchive = styledIcon(ArchiveIcon);
 
 export default function Stock() {
-  const top = useScrollToTop();
+  const { attach: attachTop, visible: topVisible, scrollToTop: goToTop, setVisible: setTopVisible } = useScrollToTop();
   const { canGoBack, goBack } = useBackNavigation();
   const openItemId = useSharedValue<number | null>(null);
   const scrollY = useSharedValue(0);
@@ -121,7 +121,7 @@ export default function Stock() {
       const show = event.contentOffset.y > SHOW_AFTER;
       if (show !== shownTop.value) {
         shownTop.value = show;
-        scheduleOnRN(top.setVisible, show);
+        scheduleOnRN(setTopVisible, show);
       }
     },
   });
@@ -311,7 +311,7 @@ export default function Stock() {
               ) : null}
 
               <Animated.FlatList
-                ref={top.ref}
+                ref={attachTop}
                 data={filteredProducts}
                 keyExtractor={(item) => item.id.toString()}
                 ListHeaderComponent={listHeader}
@@ -416,7 +416,7 @@ export default function Stock() {
         <Snackbar message={notice} onHide={hideNotice} />
       </View>
           {/* Stacked above the 56px add-product button, centred on it. */}
-      <ScrollToTopButton visible={top.visible} onPress={top.scrollToTop} bottom={92} right={26} />
+      <ScrollToTopButton visible={topVisible} onPress={goToTop} bottom={92} right={26} />
     </SafeAreaView>
   );
 }

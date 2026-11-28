@@ -127,7 +127,7 @@ function roundCashCents(
 }
 
 export default function Checkout() {
-  const top = useScrollToTop();
+  const { attach: attachTop, onScroll: onTopScroll, scrollEventThrottle: topScrollThrottle, visible: topVisible, scrollToTop: goToTop } = useScrollToTop();
   // "/cart" is only the Up target for a screen opened with no history
   // (deep link / web refresh); normal back pops the real stack.
   const { goBack } = useBackNavigation("/cart");
@@ -551,9 +551,9 @@ export default function Checkout() {
         </View>
 
         <ScrollView
-          ref={top.ref}
-          onScroll={top.onScroll}
-          scrollEventThrottle={top.scrollEventThrottle}
+          ref={attachTop}
+          onScroll={onTopScroll}
+          scrollEventThrottle={topScrollThrottle}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 84 }}
           keyboardShouldPersistTaps="handled"
@@ -1013,7 +1013,7 @@ export default function Checkout() {
                 </View>
 
                 <Text className="font-inter-regular text-xs leading-5 text-ctp-subtext0">
-                  Scan the customer's GCash receipt, review the detected number, and correct it if needed. Manual entry is still available.
+                  Scan the customer&apos;s GCash receipt, review the detected number, and correct it if needed. Manual entry is still available.
                 </Text>
               </View>
 
@@ -1119,7 +1119,7 @@ export default function Checkout() {
           />
         ) : null}
       </View>
-          <ScrollToTopButton visible={top.visible} onPress={top.scrollToTop} />
+          <ScrollToTopButton visible={topVisible} onPress={goToTop} />
     </SafeAreaView>
   );
 }
