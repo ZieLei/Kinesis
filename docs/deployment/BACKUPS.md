@@ -9,14 +9,19 @@ implemented now (`backend/database_routes.py`,
 - **Manual backups exist.** A backup is created only when an administrator
   clicks **Create and download** (or **Download SQL**) on the admin
   console's **Database** page.
-- **Scheduled backups exist as a command and systemd units, but are not yet
-  installed automatically.** See "Scheduled backups" below. Until you
-  enable the timer, nothing in Kinesis creates backups on a timer. The "Automatic backup schedule" value in
-  Settings → Database backups is stored but has no effect, and the page
-  marks it **Not in effect**.
-
-Until a scheduler exists, the shop owner must create backups by hand, for
-example at the end of each business day.
+- **Automatic backups are set in Settings → Database backups.** Choose
+  every 6 hours, every 12 hours, daily (23:30), weekly (Sunday 23:30) or
+  manual only, and save. The backend asks the control helper to run
+  `kinesisctl backup-schedule SCHEDULE`, which installs
+  `kinesis-backup.service` and `kinesis-backup.timer` if they are missing,
+  writes the schedule into `kinesis-backup.timer.d/schedule.conf`, and
+  enables the timer (or disables it for manual only). The settings page
+  shows the schedule in effect, the next run and the last backup, and
+  offers **Apply now** when the saved and applied schedules differ.
+- On the server, `kinesisctl backup-schedule daily` does the same, and
+  `kinesisctl backup-schedule` with no schedule shows the current state.
+- On macOS (launchd) automatic backups are not available yet; create them
+  from the Database page.
 
 ## What "Create and download" does
 
@@ -75,9 +80,9 @@ an existing dump the same way.
 
 Units: `deploy/services/systemd/kinesis-backup.{service,timer}` (system) and
 `deploy/services/systemd-user/kinesis-backup.{service,timer}.in` (user,
-placeholders as in the other `.in` files). The timer runs nightly at 23:30.
-Install by copying the files, `systemctl daemon-reload`, and
-`systemctl enable --now kinesis-backup.timer`. Not covered by a backup:
+placeholders as in the other `.in` files). `kinesisctl backup-schedule`
+installs them and sets the timer (the packaged default is nightly at 23:30;
+the schedule drop-in overrides it). Not covered by a backup:
 configuration and the TLS keys in `pki/`; copy those by hand when they
 change.
 
